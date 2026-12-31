@@ -24,7 +24,7 @@ h2 { font-size: 1.35rem; font-weight: 800; } h3 { font-size: .95rem; color: var(
 .menu { height: 100%; overflow: auto; padding: clamp(1.2rem, 4vw, 3.5rem); display: flex; flex-direction: column; gap: 1.4rem; max-width: 1180px; margin: auto; }
 .menu header { display: flex; align-items: center; gap: 1.6rem; } .menu header p { color: var(--dim); font-size: 1.1rem; margin-top: .4rem; }
 .logo { position: relative; display: flex; gap: 9px; padding: 0 8px; flex: none; } .logo i { width: 12px; height: 84px; background: var(--jade); border-radius: 3px; } .logo s { position: absolute; inset: 36px -8px auto; height: 13px; background: var(--gold); border-radius: 3px; transform: rotate(-28deg); }
-nav { display: flex; gap: .5rem; flex-wrap: wrap; } nav .on { background: var(--paper); color: var(--ink); border-color: var(--paper); }
+nav { display: flex; gap: .5rem; flex-wrap: wrap; } .menu nav .home { margin-left: auto; } .home svg { width: 1.15em; height: 1.15em; fill: currentColor; flex: none; } nav .on { background: var(--paper); color: var(--ink); border-color: var(--paper); }
 .play { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 1.2rem; align-items: start; }
 .panel { display: grid; gap: 1.1rem; padding: 1.4rem; background: var(--deep); border: 1px solid var(--line); border-radius: 10px; }
 .field { display: grid; gap: .4rem; } .field span, legend { color: var(--dim); font-size: .9rem; padding: 0; }

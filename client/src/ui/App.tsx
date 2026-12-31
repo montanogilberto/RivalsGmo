@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { session } from '../net/Session';
 import type { Engine } from '../game/Engine';
 import { useStore } from '../utils/store';
+import { goingHome, stayHere, watchReturn } from '../utils/home';
 import { invitedTo, wantsToInvite } from '../utils/invite';
 import { settings } from '../utils/settings';
 import { Loader } from './bits';
@@ -14,7 +15,8 @@ export function App() { return <><FullscreenKeeper /><Pages /></>; }
 
 function Pages() {
   const status = useStore(session.status); const view = useStore(session.view);
-  const [invited, setInvited] = useState('');
+  const [invited, setInvited] = useState(''); const leaving = useStore(goingHome);
+  useEffect(() => watchReturn(), []);
   useEffect(() => {
     /** An invitation link goes straight into its room, and '#invitar' into a new one, once: a reload must not do it again. */
     const accept = async () => {
@@ -28,6 +30,7 @@ function Pages() {
     void session.restore().then(accept); window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
+  if (leaving) return <main className="center"><Loader text="Abriendo el menú de juegos…" /><button className="quiet" onClick={stayHere}>Quedarme aquí</button></main>;
   if (!view && invited) return <main className="center"><Loader text={invited} /></main>;
   if (!view) return status === 'reconnecting' ? <main className="center"><Loader text="Volviendo a tu partida…" /></main> : <Menu />;
   return <Game key={view.map} map={view.map} />;
