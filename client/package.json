@@ -1,2 +1,1 @@
-{ "name": "@asalto/client", "private": true, "version": "0.1.0", "type": "module",
-  "dependencies": { "@colyseus/schema": "^5.0.53", "@colyseus/sdk": "^0.18.11", "react": "^19.3.1", "react-dom": "^19.3.1", "three": "^0.188.0", "@asalto/shared": "0.1.0" } }
+{"name":"@asalto/client","private":true,"version":"0.1.0","type":"module","dependencies":{"@asalto/shared":"0.1.0","@colyseus/schema":"^5.0.53","@colyseus/sdk":"^0.18.11","qrcode":"^1.5.4","react":"^19.3.1","react-dom":"^19.3.1","three":"^0.188.0"},"devDependencies":{"@types/qrcode":"^1.5.6"}}

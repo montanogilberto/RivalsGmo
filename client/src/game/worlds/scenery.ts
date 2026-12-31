@@ -1,22 +1,33 @@
-import { Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, Vector3, type BufferGeometry, type Material } from 'three';
+import { DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3, type BufferGeometry, type Material } from 'three';
 import type { ArenaMap } from '@asalto/shared';
-import { FACETED, GENERATORS, boulder, buildingWindows, type Detail, type Generator } from './generators';
+import type { Materials } from '../materials';
+import type { SurfaceKind } from '../textures';
+import { FACETED, GENERATORS, boulder, buildingWindows, palm, type Detail, type Generator, type ShapeName } from './generators';
 import { Jungle } from './jungle';
 import type { Look } from './looks';
 import { seededRandom } from './noise';
 import { planet } from './planet';
 import { ball, bake, box, cone, cyl } from './shapes';
+import { land } from './terrain';
+import { ceiling, sea } from './water';
 
 const UP = new Vector3(0, 1, 0);
 const smooth = (color: number, rough = 0.9) => new MeshStandardMaterial({ color, roughness: rough, vertexColors: true });
+
+/** What each shape is made of, and how many metres one repeat of that surface covers. */
+const MADE_OF: Partial<Record<ShapeName, readonly [SurfaceKind, number]>> = { boulder: ['rock', 5], crag: ['rock', 9], arch: ['rock', 7], ruin: ['stone', 4], basalt: ['rock', 5], building: ['concrete', 5], rubble: ['concrete', 3], bridge: ['concrete', 5], coral: ['coral', 1.6], tendrils: ['flesh', 3], shards: ['ice', 3.5] };
+/** The surfaces a world needs outside its walls, to paint them while it loads. */
+export const surfacesOf = (look: Look): SurfaceKind[] => [...(look.layers ?? []).flatMap((l) => l.surface ?? MADE_OF[l.shape]?.[0] ?? []), ...(look.water === 'beach' ? ['waves' as const] : [])];
 
 /** What can be seen over the walls of the worlds of Super GMO. None of it takes part in the rules. */
 export class Scenery {
   readonly group = new Group();
   private readonly moving: ((t: number) => void)[] = [];
 
-  constructor(map: ArenaMap, look: Look, sun: Vector3, detail: Detail, plants: Detail) {
-    const seed = [...map.id].reduce((n, c) => n * 31 + c.charCodeAt(0), 7) % 100000; const rand = seededRandom(seed);
+  /** `wrapped`: its shapes get real surfaces. Weak devices keep plain colours. */
+  constructor(map: ArenaMap, look: Look, sun: Vector3, detail: Detail, plants: Detail, materials: Materials, wrapped: boolean) {
+    const ground = (x: number, z: number) => land(map, look.relief, x, z);
+    this.detail = detail; const seed = [...map.id].reduce((n, c) => n * 31 + c.charCodeAt(0), 7) % 100000; const rand = seededRandom(seed);
     /** A place outside the walls: along them at random, `out` metres away. Turned, its front looks at the arena. */
     const around = (out: number): { x: number; z: number; turn: number } => {
       const [X, Z] = [map.halfX + 1 + out, map.halfZ + 1 + out]; const at = rand() * 4 * (X + Z);
@@ -25,9 +36,10 @@ export class Scenery {
     };
     (look.layers ?? []).forEach((l, i) => {
       const material = new MeshStandardMaterial({ color: l.color, roughness: l.rough ?? 0.92, vertexColors: true, flatShading: FACETED.has(l.shape) }); if (l.glow) { material.emissive.set(l.color); material.emissiveIntensity = l.glow; }
+      const made = MADE_OF[l.shape]; if (wrapped && made) materials.wrap(material, l.surface ?? made[0], made[1], FACETED.has(l.shape) ? 0.6 : 0.9);
       const variants = l.variants ?? 2; const spots = Array.from({ length: detail ? l.count : Math.ceil(l.count * 0.6) }, () => {
         const p = around(l.from + rand() * l.depth); const s = l.size[0] + rand() * (l.size[1] - l.size[0]); const [sx, sy, sz] = l.stretch ?? [1, 1, 1]; const turn = l.facing ? p.turn + (rand() - 0.5) * (l.shape === 'building' ? 0.08 : 0.7) : rand() * Math.PI * 2;
-        return new Matrix4().compose(new Vector3(p.x, -(l.sink ?? 0) * s, p.z), new Quaternion().setFromAxisAngle(UP, turn), new Vector3(s * sx, s * sy, s * sz));
+        return new Matrix4().compose(new Vector3(p.x, ground(p.x, p.z) - (l.sink ?? 0) * s, p.z), new Quaternion().setFromAxisAngle(UP, turn), new Vector3(s * sx, s * sy, s * sz));
       });
       for (let v = 0; v < variants; v++) {
         const mine = spots.filter((_, k) => k % variants === v); const grow = GENERATORS[l.shape] as Generator<unknown>; const from = seed + i * 100 + v;
@@ -36,7 +48,9 @@ export class Scenery {
       }
     });
     if (map.id === 'selva') { this.jungle = new Jungle(map, plants); this.group.add(this.jungle.group); } else this.trees(map, seed, detail);
-    if (map.id === 'playa') this.shore(map, around);
+    if (map.id === 'playa') this.shore(map, around, ground);
+    if (look.water === 'beach') { const w = sea(map, materials.surface('waves'), detail > 0); this.group.add(w.mesh); this.moving.push((t) => w.update(t)); }
+    if (look.water === 'under') { const w = ceiling(15, sun, 0x9ff4ff, 0x0b4c66, detail > 0); this.group.add(w.mesh); this.moving.push((t) => w.update(t)); }
     if (map.id === 'fabrica') this.hall(map);
     if (map.id === 'espacio') {
       const world = planet({ r: 42, colors: [0x1c4a94, 0x2f6a4a, 0xe8f2ff], air: 0x5aa8ff, sun, detail: 14 }); world.position.set(-60, 14, -150);
@@ -47,7 +61,7 @@ export class Scenery {
   }
 
   private many(g: BufferGeometry, m: Material, at: readonly Matrix4[]): void { if (!at.length) { g.dispose(); return; } const mesh = new InstancedMesh(g, m, at.length); at.forEach((x, k) => mesh.setMatrixAt(k, x)); mesh.frustumCulled = false; this.group.add(mesh); }
-  private readonly leaves = smooth(0x4c8236);
+  private readonly leaves = smooth(0x4c8236); private readonly fronds = Object.assign(smooth(0x5f9440, 0.62), { side: DoubleSide }); private readonly detail: Detail;
   /** The tall trunks inside get their leaves, well above the players. */
   private trees(map: ArenaMap, seed: number, detail: Detail): void {
     const tall = map.blocks.filter((b) => b.finish === 'bark' && b.h > 4); if (!tall.length) return;
@@ -55,14 +69,12 @@ export class Scenery {
     this.many(boulder(seed + 5, detail ? 1 : 0, { rough: 0.9, cuts: 0, flat: 0.7 }), this.leaves, tall.flatMap((b, i) => [0, 1, 2].map((k) => { const a = k * 2.1 + i; const n = 2.1 - k * 0.3; return new Matrix4().compose(new Vector3(b.x + Math.cos(a) * k * 0.8, b.h + 0.4 + k * 0.35, b.z + Math.sin(a) * k * 0.8), new Quaternion().setFromAxisAngle(UP, a), new Vector3(n, n, n)); })));
   }
   private palms(at: readonly Matrix4[]): void {
-    const frond = (k: number) => { const a = (k / 9) * Math.PI * 2; const c = Math.cos(a); const s = Math.sin(a); return [0, 1, 2].map((j) => { const r = 0.55 + j * 0.85; return box(0.95, 0.05, 0.5 - j * 0.11, j % 2 ? 0x5f9a3c : 0x4c8a34, [c * r, 0.35 - j * j * 0.24, s * r], [0, -a, -0.1 - j * 0.32]); }); };
-    this.many(bake(...Array.from({ length: 9 }, (_, k) => frond(k)).flat(), ball(0.16, 1, 0x5a3f28, [0.2, 0, 0.1]), ball(0.16, 1, 0x5a3f28, [-0.15, 0, -0.15])), smooth(0xffffff), at);
+    const crown = palm(7, this.detail, {}); this.many(crown, this.fronds, at);
   }
-  /** Palms outside, and the sea along one side. */
-  private shore(map: ArenaMap, around: (out: number) => { x: number; z: number; turn: number }): void {
+  /** Palms outside. */
+  private shore(map: ArenaMap, around: (out: number) => { x: number; z: number; turn: number }, ground: (x: number, z: number) => number): void {
     const rand = seededRandom(31); const spots = Array.from({ length: 34 }, () => around(1.6 + rand() * 7)).filter((p) => p.z > -map.halfZ - 1.5); const trunk = bake(...Array.from({ length: 7 }, (_, i) => cyl(0.15 - i * 0.008, 0.19 - i * 0.008, 0.95, 7, i % 2 ? 0x8a6a45 : 0x755738, [0, 0.4 + i * 0.86, 0])));
-    this.many(trunk, smooth(0xffffff), spots.map((p) => new Matrix4().makeTranslation(p.x, -0.1, p.z))); this.palms(spots.map((p) => new Matrix4().makeTranslation(p.x, 5.9, p.z)));
-    const sea = new Mesh(new PlaneGeometry(500, 240).rotateX(-Math.PI / 2), new MeshStandardMaterial({ color: 0x1a86a0, roughness: 0.12, metalness: 0.1 })); sea.position.set(0, 0.02, -map.halfZ - 5 - 120); this.group.add(sea); this.moving.push((t) => { sea.position.z = -map.halfZ - 125 + Math.sin(t * 0.5) * 0.8; });
+    this.many(trunk, smooth(0xffffff), spots.map((p) => new Matrix4().makeTranslation(p.x, ground(p.x, p.z) - 0.1, p.z))); this.palms(spots.map((p) => new Matrix4().makeTranslation(p.x, ground(p.x, p.z) + 5.9, p.z)));
   }
   /** Inside a hall: its walls, the trusses of the roof, lamps and furnaces. */
   private hall(map: ArenaMap): void {

@@ -4,6 +4,9 @@ import { GAME_NAME } from '@asalto/shared';
 const HASH = /^#sala=([A-Z0-9]{6})(?:&.*)?$/i;
 /** The code goes after the '#', so it never reaches a server log. Nothing about the player is included. */
 export const inviteLink = (code: string, page: string): string => { const u = new URL(page); u.search = ''; u.hash = `sala=${code}`; return u.href; };
+/** On localhost, the same page as the local network sees it; any other address stays as it is. */
+export const reachable = (page: string, lan: string): string => { const u = new URL(page); if (lan && isLocal(u.hostname)) u.hostname = lan; return u.href; };
+export const isLocal = (host: string): boolean => ['localhost', '127.0.0.1', '[::1]'].includes(host);
 export const invitedTo = (hash: string): string => HASH.exec(hash)?.[1]?.toUpperCase() ?? '';
 export const inviteMessage = (code: string, link: string): string => `Te reto a una partida de ${GAME_NAME}.\n\nEntra desde tu teléfono o computadora:\n${link}\n\nCódigo de la sala: ${code}`;
 export const whatsappUrl = (message: string): string => `https://wa.me/?text=${encodeURIComponent(message)}`;

@@ -324,6 +324,22 @@ export const rubble: Generator<{ pieces?: number; blocky?: boolean }> = (seed, d
 };
 
 /** Every generator by name, for the data of the worlds. */
+/** The crown of a palm: ribs that arch and hang, each with two rows of narrow leaves that droop from it. Its middle is at the top of the trunk. */
+export const palm: Generator<{ fronds?: number; reach?: number }> = (seed, detail, { fronds = 13, reach = 2.9 }) => {
+  const rand = seededRandom(seed); const pos: number[] = []; const col: number[] = []; const pairs = [9, 16, 22][detail]!;
+  for (let k = 0; k < fronds; k++) {
+    const a = (k / fronds) * Math.PI * 2 + rand() * 0.3; const long = reach * (0.8 + rand() * 0.35); const lift = 0.35 + rand() * 0.75; const drop = 1.5 + rand() * 0.8; const [cx, cz] = [Math.cos(a), Math.sin(a)]; const own = 0.8 + rand() * 0.35;
+    const rib = (t: number) => new Vector3(cx * long * (t - 0.12 * t * t), lift * t * 1.6 - drop * t * t, cz * long * (t - 0.12 * t * t));
+    const tri = (p: Vector3, q: Vector3, r: Vector3, u: number, v: number, w: number) => { for (const x of [p, q, r]) pos.push(x.x, x.y, x.z); for (const c of [u, v, w]) col.push(c * own, c * own, c * own * 0.92); };
+    for (let i = 0; i < pairs; i++) {
+      const t = 0.1 + (i / pairs) * 0.9; const p = rib(t); const q = rib(Math.min(1, t + 0.75 / pairs)); const size = 0.75 * Math.sin(Math.PI * Math.min(1, 0.16 + t * 0.8)) * (0.85 + rand() * 0.3);
+      for (const s of [-1, 1]) { const tip = p.clone().add(new Vector3(-cz * s * size + cx * size * 0.45, -size * (0.35 + rand() * 0.3), cx * s * size + cz * size * 0.45)); if (s > 0) tri(p, q, tip, 0.62, 0.62, 1.1); else tri(q, p, tip, 0.62, 0.62, 1.1); }
+      const side = new Vector3(-cz, 0, cx).multiplyScalar(0.025 * (1.2 - t)); tri(p.clone().add(side), q, p.clone().sub(side), 0.8, 0.8, 0.8);
+    }
+  }
+  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('color', new BufferAttribute(new Float32Array(col), 3)); g.computeVertexNormals(); return g;
+};
+
 export const GENERATORS = { boulder, crag, trunk, root, vine, arch, shards, basalt, building, bridge, ruin, coral, tendrils, crater, rubble } as const;
 export type ShapeName = keyof typeof GENERATORS;
 export type ShapeOptions<S extends ShapeName> = Parameters<(typeof GENERATORS)[S]>[2];

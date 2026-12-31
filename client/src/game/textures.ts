@@ -4,7 +4,7 @@
  * The strongest devices get a second one: R = height, G = how open (ambient occlusion), B = metal (1 = bare, 0 = rust or dirt), A = glow.
  * All of it is data, not colour, so neither is marked as sRGB; colours come from the materials.
  */
-export const SURFACE_KINDS = ['dirt', 'grass', 'moss', 'bark', 'wood', 'stone', 'sand', 'snow', 'metal', 'asphalt', 'flesh', 'mud', 'ice', 'lava', 'concrete', 'coral', 'waves'] as const;
+export const SURFACE_KINDS = ['dirt', 'grass', 'moss', 'bark', 'wood', 'stone', 'sand', 'snow', 'metal', 'asphalt', 'flesh', 'mud', 'ice', 'lava', 'concrete', 'coral', 'waves', 'rock'] as const;
 export type SurfaceKind = (typeof SURFACE_KINDS)[number];
 
 const hash = (x: number, y: number, s: number) => {
@@ -148,6 +148,13 @@ const RECIPES: Record<Exclude<SurfaceKind, 'grass'>, { relief: number; at(u: num
     const c = cells(u, v, 26, 361); const hole = c.id > 0.8 ? 1 - step(0.06, 0.13, c.near) : 0;
     const grain = fbm(u, v, 30, 30, 3, 363); const stain = fbm(u, v, 4, 9, 4, 365); const run = step(0.6, 0.85, noise(u, v, 22, 2, 367)) * 0.35;
     return { height: seam * 0.6 + grain * 0.18 - hole * 0.35, tone: seam * 0.4 + grain * 0.35 + stain * 0.9 - hole * 0.4 - run, rough: 0.88 - stain * 0.12 };
+  } },
+  /** Bare cliff: layers of different hardness, broken along ragged ledges, with few long cracks. */
+  rock: { relief: 7, at(u, v) {
+    const bend = (fbm(u, v, 3, 3, 4, 401) - 0.5) * 0.3; const level = (v + bend) * 9; const layer = Math.floor(level); const inside = level - layer;
+    const hard = hash(((layer % 9) + 9) % 9, 7, 403); const ledge = step(0, 0.22, inside) * (0.55 + hard * 0.45);
+    const lumps = fbm(u, v, 7, 9, 5, 405); const grain = fbm(u, v, 34, 34, 3, 407); const split = 1 - Math.abs(noise(u + bend * 0.4, v, 7, 2, 409) * 2 - 1); const crack = step(0.95, 0.995, split) * step(0.45, 0.6, noise(u, v, 5, 5, 411));
+    return { height: ledge * 0.35 + lumps * 0.5 + grain * 0.15 - crack * 0.25, tone: lumps * 0.8 + hard * 0.35 + ledge * 0.25 + grain * 0.35 - crack * 0.5, rough: 0.95 - lumps * 0.12 };
   } },
   /** Water seen from above: round troughs between crests. Two copies slide over each other. */
   waves: { relief: 9, at(u, v) {

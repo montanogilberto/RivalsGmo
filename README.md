@@ -26,8 +26,9 @@ Abre http://localhost:5180. El servidor de juego usa el puerto 2570.
 ## Modos
 
 - **Partida rápida:** botón **Jugar**. Entra de inmediato a la partida pública, que es la misma para todos: de 1 a 10 personas (`PUBLIC_SIZE`), y si se llena se abre otra. No se elige tamaño; los bots ocupan los lugares libres y cada persona que llega reemplaza a uno, también con la partida empezada.
-- **Sala privada:** código de 6 caracteres; se invita por WhatsApp, SMS, el menú de compartir o copiando el mensaje. El enlace (`/#sala=CÓDIGO`) entra directo a la sala. El juego no manda mensajes por su cuenta: abre la app con el texto listo.
+- **Sala privada:** código de 6 caracteres; se invita con QR, WhatsApp, SMS (en teléfono), el menú de compartir o copiando el enlace. El enlace (`/#sala=CÓDIGO`) entra directo a la sala. El juego no manda mensajes por su cuenta: abre la app con el texto listo.
   Quien llega tarde entra con el mismo código y reemplaza a un bot. 1 vs 1 y 2 vs 2 empiezan solo con todos presentes.
+- **Invitar:** el botón del menú crea una sala privada de 3 vs 3 y muestra la invitación, con el mismo orden que las salas de manuGames: código, QR, WhatsApp y enlace. A un lado está **Tengo un código**. Durante la partida está en la pausa (Esc), también en la pública, que tiene su propio código. En desarrollo, desde `localhost`, el enlace usa la IP de la red local.
 - **Práctica:** solo contra bots, fácil, normal o difícil.
 
 Con bots siempre hay al menos 5 participantes (`MIN_WITH_BOTS`), por eso el mínimo es 3 vs 3. Nadie entra mientras se muestran los resultados.

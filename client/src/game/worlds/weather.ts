@@ -18,7 +18,7 @@ const AREA = { w: 40, h: 14, d: 40 };
 export class Air {
   readonly points: Points<BufferGeometry, ShaderMaterial>;
   constructor(w: Weather, sparse: boolean) {
-    const n = sparse ? Math.ceil(w.count / 2) : w.count; const geo = new BufferGeometry(); geo.setAttribute('position', new BufferAttribute(new Float32Array(n * 3).map(() => Math.random()), 3));
+    const n = sparse ? Math.ceil(w.count / 2) : w.count * 2; const geo = new BufferGeometry(); geo.setAttribute('position', new BufferAttribute(new Float32Array(n * 3).map(() => Math.random()), 3));
     this.points = new Points(geo, new ShaderMaterial({
       transparent: true, depthWrite: false, blending: w.light ? AdditiveBlending : NormalBlending,
       uniforms: { uTime: { value: 0 }, uAt: { value: [0, 0] }, uColor: { value: new Color(w.color) }, uOpacity: { value: w.opacity ?? 0.8 } },
@@ -28,6 +28,9 @@ export class Air {
           const vec3 area = vec3(${AREA.w.toFixed(1)}, ${AREA.h.toFixed(1)}, ${AREA.d.toFixed(1)});
           vec3 p = position * area + vec3(${w.velocity.map((v) => v.toFixed(3)).join(', ')}) * uTime;
           p += sin(uTime * vec3(0.7, 0.5, 0.9) + position.zxy * 40.0) * ${w.sway.toFixed(3)};
+          // Eddies: the turn of a smooth field, so they swirl around each other and never bunch up. Whole waves in the area, or they would jump at its edge.
+          vec3 e = p * vec3(${(Math.PI * 2 * 3 / AREA.w).toFixed(5)}, ${(Math.PI * 2 / AREA.h).toFixed(5)}, ${(Math.PI * 2 * 3 / AREA.d).toFixed(5)}) + uTime * 0.23;
+          p += vec3(cos(e.y) * sin(e.z * 2.0) - cos(e.z), cos(e.z) * sin(e.x * 2.0) - cos(e.x), cos(e.x) * sin(e.y * 2.0) - cos(e.y)) * ${(w.sway * 0.55).toFixed(3)};
           p.xz = mod(p.xz - uAt, area.xz) - area.xz * 0.5 + uAt; p.y = mod(p.y, area.y);
           vec4 view = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * view;
           // Nothing right in front of the eyes, and no edge where the air ends.
