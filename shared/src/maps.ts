@@ -134,7 +134,8 @@ const HULL = 0x8a5a34; const BAGS = 0xb7a27a;
 const playa: ArenaMap = {
   id: 'playa', name: 'Playa', blurb: 'Un barco varado parte la costa en dos: palmeras, sacos de arena y cabañas.',
   halfX: 24, halfZ: 15, floor: { finish: 'sand', color: 0xd2b27a },
-  blocks: [...fence(24, 15, 'wood', 0x9a7a55, 2.4), ...twofold([
+  // Towards the sea and the dunes there is only a low rail to look over. What stops people and shots is as high as on the other sides.
+  blocks: [...fence(24, 15, 'wood', 0x9a7a55, 2.4).flatMap((b): Block[] => (Math.abs(b.z) < 15 || b.hidden ? [b] : [{ ...b, h: 1 }, { ...b, y: 1, h: b.h - 1, hidden: true }])), ...twofold([
     ...shelter(-18.5, 'wood', 0xa07a50),
     // Huts.
     [-10.6, -10, 4.4, 3.6, 2.8, 'wood', 0xa8845a], [-6.2, 11.2, 3.6, 3.6, 2.8, 'wood', 0xa8845a],

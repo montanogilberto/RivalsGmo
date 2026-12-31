@@ -38,7 +38,8 @@ export class DuelRoom extends Room<{ state: DuelState }> {
     const size = this.kind === 'quick' ? PUBLIC_SIZE : this.kind === 'private' || allowsBots(asked) ? asked : BOT_SIZES[0]!;
     this.state.size = size;
     this.maxClients = this.kind === 'bots' ? 1 : size * 2;
-    if (this.kind === 'private') { this.roomId = Array.from({ length: 6 }, () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)]).join(''); this.state.code = this.roomId; }
+    // A public game has a code too, so that friends can be invited into this same one.
+    if (this.kind !== 'bots') { this.roomId = Array.from({ length: 6 }, () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)]).join(''); this.state.code = this.roomId; }
     if (this.kind !== 'quick') void this.setPrivate(true);
     const map = isMapId(options.map) ? options.map : MAP_IDS[Math.floor(Math.random() * MAP_IDS.length)]!;
     this.match = new Match(this.state, map, isBotLevel(options.level) ? options.level : 'normal', (fx) => this.fx.push(fx));

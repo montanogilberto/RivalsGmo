@@ -3,30 +3,35 @@ import { MAPS, TEAMS, allowsBots, type MapId } from '@asalto/shared';
 import { audio } from '../game/Audio';
 import type { Engine } from '../game/Engine';
 import { session, type FighterView, type View } from '../net/Session';
-import { canShare, copyText, inviteLink, inviteMessage, shareInvite, smsUrl, whatsappUrl } from '../utils/invite';
+import { canShare, copyText, inviteLink, inviteMessage, isLocal, reachable, shareInvite, smsUrl, whatsappUrl } from '../utils/invite';
 import { settings } from '../utils/settings';
+import { isTouch } from '../utils/device';
 import { Avatar } from './Avatar';
 import { CharacterPicker } from './CharacterPicker';
-import { HomeButton } from './HomeButton';
+import { QrCode } from './QrCode';
 import { Button, LoadoutPicker, Loader, Spinner } from './bits';
 
 function Leave({ text = 'Salir' }: { text?: string }) { const [busy, setBusy] = useState(false); return <Button className="quiet" busy={busy} onClick={() => { setBusy(true); void session.leave(); }}>{text}</Button>; }
 
-function Invite({ code }: { code: string }) {
-  const [note, setNote] = useState(''); const [sharing, setSharing] = useState(false); const local = ['localhost', '127.0.0.1'].includes(window.location.hostname);
-  const message = inviteMessage(code, inviteLink(code, window.location.href));
-  const copy = async () => setNote(await copyText(message) ? 'Invitación copiada. Pégala en WhatsApp o SMS.' : 'No se pudo copiar. Selecciona el texto y cópialo.');
+declare const __LAN_HOST__: string;
+
+export function Invite({ code }: { code: string }) {
+  const [note, setNote] = useState(''); const [sharing, setSharing] = useState(false); const page = reachable(window.location.href, __LAN_HOST__); const local = isLocal(window.location.hostname);
+  const link = inviteLink(code, page); const message = inviteMessage(code, link);
+  const copy = async () => setNote(await copyText(link) ? 'Enlace copiado.' : 'No se pudo copiar. Comparte el código a mano.');
   const share = async () => { setSharing(true); try { if (!await shareInvite(message)) await copy(); } finally { setSharing(false); } };
-  return <section className="invite" aria-label="Invitar"><h3>Invitar</h3>
-    <p className="preview">{message}</p>
-    <div className="pair">{canShare() && <Button busy={sharing} onClick={() => void share()}>Compartir</Button>}<a className="button" href={whatsappUrl(message)} target="_blank" rel="noopener noreferrer">WhatsApp</a><a className="button" href={smsUrl(message)}>SMS</a><button onClick={() => void copy()}>Copiar</button></div>
-    <p className="note" role="status">{note || (local ? 'Estás en localhost: este enlace solo abre en esta computadora.' : 'El enlace entra directo a esta sala.')}</p></section>;
+  // Same order as the rooms of manuGames: code, QR, WhatsApp, link.
+  return <section className="invite" aria-label="Invita a alguien"><h3>Invita a alguien</h3>
+    <p className="note">Código de la sala</p><strong className="code">{code}</strong>
+    <QrCode text={link} label={`Código QR para entrar a la sala ${code}`} />
+    <div className="pair"><a className="button" href={whatsappUrl(message)} target="_blank" rel="noopener noreferrer">WhatsApp</a><button type="button" onClick={() => void copy()}>Copiar enlace</button>{isTouch() && <a className="button" href={smsUrl(message)}>SMS</a>}{canShare() && <Button type="button" busy={sharing} onClick={() => void share()}>Compartir</Button>}</div>
+    <p className="note" role="status">{note || (local ? (__LAN_HOST__ ? 'Este enlace abre en los aparatos de tu misma red Wi-Fi.' : 'Estás en localhost: este enlace solo abre en esta computadora.') : 'Compártelo solo con personas que conoces.')}</p></section>;
 }
 
 export function Lobby({ view }: { view: View }) {
-  const [copied, setCopied] = useState(false); const [busy, setBusy] = useState(false); const total = view.size * 2;
+  const [busy, setBusy] = useState(false); const total = view.size * 2;
   return <div className="cover center lobby">
-    {view.code ? <><p className="note">Comparte este código</p><button className="code" onClick={() => { navigator.clipboard?.writeText(view.code).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => undefined); }}>{view.code}</button><p className="note" role="status">{copied ? 'Copiado' : 'Toca el código para copiarlo'}</p><Invite code={view.code} /></> : <Loader text="Entrando a la partida…" />}
+    {view.code ? <Invite code={view.code} /> : <Loader text="Entrando a la partida…" />}
     <h2>{view.size} vs {view.size} · {view.fighters.length} de {total}</h2>
     <div className="sides">{TEAMS.map((t, i) => <ul key={t.id} style={{ '--team': t.css } as React.CSSProperties}><li className="head">{t.name}</li>{Array.from({ length: view.size }, (_, k) => { const f = view.fighters.filter((x) => x.team === i)[k]; return <li key={k} className={f ? '' : 'empty'}>{f ? <><Avatar of={f} />{f.name}{f.id === view.me.id && ' (tú)'}</> : 'Libre'}</li>; })}</ul>)}</div>
     {view.code && <CharacterPicker onChange={(id) => session.send('character', id)} />}

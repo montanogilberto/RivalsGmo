@@ -17,9 +17,12 @@ import { Input } from './Input';
 import { ServerClock, Track } from './interpolation';
 import { Kits } from './kits';
 import { Predictor } from './Predictor';
+import { isSolid } from './Volume';
 
 const QUALITY: Readonly<Record<Quality, { textures: number; shadows: number; pixels: number }>> = { baja: { textures: 256, shadows: 0, pixels: 1 }, media: { textures: 256, shadows: 1024, pixels: 1.25 }, alta: { textures: 512, shadows: 2048, pixels: 1.5 } };
 const TICK_MS = 1000 / TICK_RATE;
+/** The light in the air stops at people too. Not at their names. */
+const solid = (root: Object3D) => root.traverse((o) => { if (o instanceof Mesh) isSolid(o); });
 
 export interface Gauge { weapon: WeaponId; slot: number; ammo: number; spare: number; throws: number; primary: string; secondary: string; reloading: boolean; scope: boolean; aiming: boolean; watching: string | null }
 export interface Line { key: number; by: string; byTeam: number; on: string; onTeam: number; w: string; head: boolean; mine: boolean }
@@ -39,7 +42,7 @@ export class Engine {
   private readonly adaptive = new AdaptiveResolution(); private frame = 0; private last = 0; private pending = 0; private phase = ''; private round = -1; private seconds = -1; private key = 0; private disposed = false; private frames = 0; private since = 0;
   private sights = 0; private kick = 0; private climb = 0; private eye = 1.62; private draw = 1; private sway = { x: 0, y: 0 }; private lastLook = { yaw: 0, pitch: 0 }; private walk = 0; private swing = 0; private shake = 0; private dying: { by: string } | null = null; private readonly resize: ResizeObserver; private arms: Group | null = null;
 
-  static async create(canvas: HTMLCanvasElement, map: string): Promise<Engine> { const m = MAPS[isMapId(map) ? map : 'astillero']; const worn = [...new Set([...(session.state?.fighters.values() ?? [])].map((f) => (f as Fighter).character))].filter(isCharacter); await Promise.all([Arena.load(m, QUALITY[settings.get().quality].textures), ...worn.map(loadCharacter)]); return new Engine(canvas, m); }
+  static async create(canvas: HTMLCanvasElement, map: string): Promise<Engine> { const m = MAPS[isMapId(map) ? map : 'astillero']; const worn = [...new Set([...(session.state?.fighters.values() ?? [])].map((f) => (f as Fighter).character))].filter(isCharacter); await Promise.all([Arena.load(m, QUALITY[settings.get().quality]), ...worn.map(loadCharacter)]); return new Engine(canvas, m); }
   private constructor(canvas: HTMLCanvasElement, map: ArenaMap) {
     const q = QUALITY[settings.get().quality]; this.map = map; this.input = new Input(canvas);
     const r = this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); r.toneMapping = ACESFilmicToneMapping; r.toneMappingExposure = 1.05; r.shadowMap.enabled = q.shadows > 0; r.shadowMap.type = PCFShadowMap; r.autoClear = false;
@@ -61,7 +64,7 @@ export class Engine {
     for (const [id, f] of s.fighters.entries() as IterableIterator<[string, Fighter]>) {
       if (id === session.id) continue; let t = this.tracks.get(id); if (!t) this.tracks.set(id, t = new Track()); t.push(s.tick, { x: f.x, y: f.y, z: f.z, yaw: f.yaw, pitch: f.pitch, crouch: f.crouch, grounded: f.grounded, slide: f.slide > 0 });
       const old = this.models.get(id); const name = me && f.team === me.team ? f.name : ''; if (old && (old.team !== f.team || old.name !== name || old.character !== f.character)) { this.arena.scene.remove(old.model.root); old.model.dispose(); this.models.delete(id); }
-      if (!this.models.has(id)) { const model = new FighterModel(id, f.team, weaponIn(f, f.slot).id as WeaponId, name || null); this.arena.scene.add(model.root); this.models.set(id, { model, team: f.team, name, character: f.character, stride: 0 }); this.dress(id, model, f.character); }
+      if (!this.models.has(id)) { const model = new FighterModel(id, f.team, weaponIn(f, f.slot).id as WeaponId, name || null); this.arena.scene.add(model.root); solid(model.root); this.models.set(id, { model, team: f.team, name, character: f.character, stride: 0 }); this.dress(id, model, f.character); }
     }
     for (const [id, m] of this.models) if (!s.fighters.has(id)) { this.arena.scene.remove(m.model.root); m.model.dispose(); this.models.delete(id); this.tracks.delete(id); }
     for (const [id, p] of s.pinatas.entries() as IterableIterator<[string, { x: number; y: number; z: number }]>) { let o = this.pinatas.get(id); if (!o) { o = buildPinata(); o.scale.setScalar(1.5); this.arena.scene.add(o); this.pinatas.set(id, o); o.position.set(p.x, p.y, p.z); } o.userData.to = new Vector3(p.x, p.y, p.z); }
@@ -69,8 +72,8 @@ export class Engine {
   }
   /** The mask is there from the start; the character replaces it as soon as it has been downloaded. */
   private dress(id: string, model: FighterModel, character: string): void {
-    if (!isCharacter(character)) return; if (hasCharacter(character)) { model.wear(character); return; }
-    void loadCharacter(character).then((ok) => { if (ok && !this.disposed && this.models.get(id)?.model === model) model.wear(character); });
+    if (!isCharacter(character)) return; if (hasCharacter(character)) { model.wear(character); solid(model.root); return; }
+    void loadCharacter(character).then((ok) => { if (ok && !this.disposed && this.models.get(id)?.model === model) { model.wear(character); solid(model.root); } });
   }
   private place(p: { x: number; y: number; z: number }): Place { const v = new Vector3(p.x, p.y, p.z).sub(this.camera.position); const distance = v.length(); v.applyQuaternion(this.camera.quaternion.clone().invert()); return { distance, pan: distance < 0.5 ? 0 : MathUtils.clamp(v.x / distance, -1, 1) }; }
   private name(id: string): { name: string; team: number } { const f = session.state?.fighters.get(id); return { name: f?.name ?? '?', team: f?.team ?? 0 }; }
@@ -137,7 +140,7 @@ export class Engine {
     const fov = settings.get().fov; const wide = alive && Math.hypot(body.vx, body.vz) > 6.4 ? 5 : 0; const want = MathUtils.radToDeg(2 * Math.atan(Math.tan(MathUtils.degToRad(fov) / 2) / zoom)) + wide; camera.fov += (want - camera.fov) * ease(18); camera.updateProjectionMatrix();
     this.arena.update(now / 1000, camera.position); this.effects.update(dt); this.kits.update(now / 1000, s.kits); this.viewmodel(body, dt, alive && !scope);
     // Shadows move at half the pace of the picture: nobody notices, and they cost a fifth of the frame.
-    this.shade = !this.shade; if (this.shade) this.renderer.shadowMap.needsUpdate = true; this.renderer.clear(); this.renderer.render(this.arena.scene, camera); if (alive && !scope) { this.renderer.clearDepth(); this.renderer.render(this.hand, this.handCamera); }
+    this.shade = !this.shade; if (this.shade) this.renderer.shadowMap.needsUpdate = true; this.arena.prepare(this.renderer, camera); this.renderer.clear(); this.arena.render(this.renderer, camera); if (alive && !scope) { this.renderer.clearDepth(); this.renderer.render(this.hand, this.handCamera); }
 
     if (this.crosshair) { const px = (Math.tan(spreadOf(body, w)) / Math.tan(MathUtils.degToRad(camera.fov) / 2)) * (this.renderer.domElement.clientHeight / 2); this.crosshair.style.setProperty('--gap', `${(3 + px + this.kick * 5).toFixed(1)}px`); this.crosshair.style.opacity = !alive || w.id === 'tecolote' ? '0' : String(1 - this.sights * (body.slot < 2 ? 0.85 : 0)); }
     const g: Gauge = { weapon: w.id as WeaponId, slot: body.slot, ammo: body.slot === 0 ? body.ammo0 : body.ammo1, spare: body.slot === 0 ? body.spare0 : body.spare1, throws: body.throws, primary: body.primary, secondary: body.secondary, reloading: body.reload > 0, scope: scope && alive, aiming: body.aiming, watching }; const old = this.gauge.get(); if (!old || (Object.keys(g) as (keyof Gauge)[]).some((k) => g[k] !== old[k])) this.gauge.set(g);
