@@ -31,7 +31,7 @@ export function terrain(m: Limits, r: Relief, cells: number): BufferGeometry {
   const g = new PlaneGeometry(2, 2, cells, cells); g.rotateX(-Math.PI / 2); const p = g.getAttribute('position'); const uv = g.getAttribute('uv');
   // Nothing is lost under the arena: the first tenth of the cells crosses it.
   const spread = (t: number, half: number) => { const a = Math.abs(t); return Math.sign(t) * (a < 0.1 ? (a / 0.1) * half : half + ((a - 0.1) / 0.9) ** 2.1 * (250 - half)); };
-  for (let i = 0; i < p.count; i++) { const x = spread(p.getX(i), m.halfX); const z = spread(p.getZ(i), m.halfZ); p.setXYZ(i, x, land(m, r, x, z) - 0.06, z); uv.setXY(i, x / 4.5, z / 4.5); }
+  for (let i = 0; i < p.count; i++) { const x = spread(p.getX(i), m.halfX); const z = spread(p.getZ(i), m.halfZ); p.setXYZ(i, x, land(m, r, x, z) - 0.06, z); /* bent, or on far slopes the repeats would line up in rows */ uv.setXY(i, x / 4.5 + noise2(x * 0.035 + 80, z * 0.035 + 80, 67) * 3.4, z / 4.5 + noise2(x * 0.035 + 80, z * 0.035 + 80, 71) * 3.4); }
   g.computeVertexNormals(); const n = g.getAttribute('normal'); const colors = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++) { const k = 0.72 + 0.28 * n.getY(i) + (noise2(p.getX(i) * 0.05 + 70, p.getZ(i) * 0.05 + 70, 61) - 0.5) * 0.22; const wet = r.shore && p.getY(i) < SEA_LEVEL + 0.25 ? 0.62 : 1; colors.fill(k * wet, i * 3, i * 3 + 3); }
   g.setAttribute('color', new BufferAttribute(colors, 3)); return g;
