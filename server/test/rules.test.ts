@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   BODY, DuelState, IDLE, KIT, KITS, MAPS, MAP_IDS, MATCH, MOVE, WEAPONS, copyBody, decodeInput, encodeInput, equip, eyes, fits, newBody, rayWorld, stepMovement, stepWeapon,
   type Body, type Fighter, type Fx, type InputWire, type PlayerInput,
 } from '@asalto/shared';
+import { Bot } from '../src/Bot.ts';
 import { Match } from '../src/Match.ts';
 import { Nav } from '../src/Nav.ts';
 
@@ -191,6 +192,16 @@ describe('maps', () => {
 });
 
 describe('bots', () => {
+  // The same matches every time: a round may be won on the clock, so with free dice a 1v1 can end with hardly any kills.
+  beforeEach(() => { let a = 1; vi.spyOn(Math, 'random').mockImplementation(() => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }); });
+  afterEach(() => { vi.restoreAllMocks(); });
+  it('with someone in sight, never keeps an empty weapon while the other one has rounds', () => {
+    const { m, state, a, b, aimAt } = duel(); const nav = new Nav(m.map); Object.assign(a, aimAt(a, b, 1.2));
+    const slot = (o: Partial<Fighter>) => { Object.assign(a, o); return new Bot('normal').input(a, [b], m.map, nav, state.tick).slot; };
+    expect(slot({ slot: 0, ammo0: 0, spare0: 20, ammo1: 12, spare1: 0 })).toBe(1);
+    expect(slot({ slot: 1, ammo0: 0, spare0: 20, ammo1: 0, spare1: 0 })).toBe(0);
+    expect(slot({ slot: 0, ammo0: 0, spare0: 20, ammo1: 0, spare1: 0 })).toBe(-1); // stays, and the weapon reloads by itself
+  });
   for (const [map, size] of [['astillero', 1], ['cantera', 3], ['astillero', 5], ...MAP_IDS.slice(2).map((id) => [id, 3] as const)] as const) it(`${size}v${size} on ${map} plays to the end`, () => {
     const state = new DuelState(); state.size = size; const fx: Fx[] = []; const m = new Match(state, map, 'normal', (e) => fx.push(e)); m.begin();
     let ticks = 0; let slowest = 0; while (state.phase !== 'results' && ticks < 60_000) { const t = performance.now(); m.step(); slowest = Math.max(slowest, performance.now() - t); ticks++; for (const f of state.fighters.values()) expect(Math.abs(f.x) <= m.map.halfX && Math.abs(f.z) <= m.map.halfZ && f.y >= 0).toBe(true); }
