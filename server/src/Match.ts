@@ -107,6 +107,15 @@ export class Match {
     for (const [id, f] of this.list()) { Object.assign(f, { kills: 0, deaths: 0, assists: 0, damage: 0, ready: f.bot }); this.dress(id); this.place(id, f); }
     this.enter('loadout', MATCH.loadoutTicks);
   }
+  /** After the results, back to waiting with the people only: the bots return when the next match begins. */
+  regroup(): void {
+    if (this.phase !== 'results') return;
+    for (const [id, f] of this.list()) if (f.bot) { this.state.fighters.delete(id); this.seats.delete(id); }
+    this.state.pinatas.clear(); this.flying.clear(); this.stock();
+    Object.assign(this.state, { round: 0, score0: 0, score1: 0, winner: -1 });
+    for (const [id, f] of this.list()) { Object.assign(f, { kills: 0, deaths: 0, assists: 0, damage: 0, ready: false }); this.dress(id); this.place(id, f); }
+    this.enter('waiting', 0);
+  }
   private enter(phase: Phase, ticks: number): void { this.state.phase = phase; this.state.until = ticks ? this.state.tick + ticks : 0; }
 
   private place(id: string, f: Fighter): void {

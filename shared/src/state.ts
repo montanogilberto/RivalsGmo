@@ -34,6 +34,8 @@ export const DuelState = schema({
   fighters: t.map(Fighter), pinatas: t.map(Pinata),
   /** Bit i = kit i of the map is there to be taken. */
   kits: t.uint8().default(0),
+  /** JoinKind: a private room keeps its code and outlives its matches. */
+  kind: t.string().default('quick'),
 }, 'DuelState');
 export type DuelState = SchemaType<typeof DuelState>;
 
@@ -47,4 +49,11 @@ export type Fx =
   | { e: 'reload' | 'throw'; by: string };
 
 export type JoinKind = 'quick' | 'private' | 'bots';
-export interface JoinOptions { kind: JoinKind; name: string; character?: string; size: number; level?: string; map?: string; primary?: string; secondary?: string }
+export interface JoinOptions { kind: JoinKind; name: string; character?: string; size: number; level?: string; map?: string; primary?: string; secondary?: string; /** Opens a private room under a code it already had. */ code?: string }
+
+/** Without letters that look like each other. */
+export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const CODE = new RegExp(`^[${CODE_ALPHABET}]{6}$`);
+export const isRoomCode = (v: unknown): v is string => typeof v === 'string' && CODE.test(v);
+/** What the server answers when someone else has just opened that room: it is there to be joined. */
+export const CODE_IN_USE = 4410;

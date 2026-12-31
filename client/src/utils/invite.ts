@@ -8,6 +8,8 @@ export const inviteLink = (code: string, page: string): string => { const u = ne
 export const reachable = (page: string, lan: string): string => { const u = new URL(page); if (lan && isLocal(u.hostname)) u.hostname = lan; return u.href; };
 export const isLocal = (host: string): boolean => ['localhost', '127.0.0.1', '[::1]'].includes(host);
 export const invitedTo = (hash: string): string => HASH.exec(hash)?.[1]?.toUpperCase() ?? '';
+/** '#invitar' creates a room and shows its invitation: the manuGames menu opens it. */
+export const wantsToInvite = (hash: string): boolean => /^#invitar(?:&.*)?$/i.test(hash);
 export const inviteMessage = (code: string, link: string): string => `Te reto a una partida de ${GAME_NAME}.\n\nEntra desde tu teléfono o computadora:\n${link}\n\nCódigo de la sala: ${code}`;
 export const whatsappUrl = (message: string): string => `https://wa.me/?text=${encodeURIComponent(message)}`;
 /** '?&body=' is the one form both iOS/macOS and Android understand. */

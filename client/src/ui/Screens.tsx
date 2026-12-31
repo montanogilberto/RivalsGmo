@@ -4,6 +4,7 @@ import { audio } from '../game/Audio';
 import type { Engine } from '../game/Engine';
 import { session, type FighterView, type View } from '../net/Session';
 import { canShare, copyText, inviteLink, inviteMessage, isLocal, reachable, shareInvite, smsUrl, whatsappUrl } from '../utils/invite';
+import { knownRoom } from '../utils/rooms';
 import { settings } from '../utils/settings';
 import { isTouch } from '../utils/device';
 import { Avatar } from './Avatar';
@@ -23,6 +24,7 @@ export function Invite({ code }: { code: string }) {
   // Same order as the rooms of manuGames: code, QR, WhatsApp, link.
   return <section className="invite" aria-label="Invita a alguien"><h3>Invita a alguien</h3>
     <p className="note">Código de la sala</p><strong className="code">{code}</strong>
+    {knownRoom(code) && <p className="note">Se escanea una sola vez: esta sala siempre tiene el mismo código y queda guardada en cada aparato.</p>}
     <QrCode text={link} label={`Código QR para entrar a la sala ${code}`} />
     <div className="pair"><a className="button" href={whatsappUrl(message)} target="_blank" rel="noopener noreferrer">WhatsApp</a><button type="button" onClick={() => void copy()}>Copiar enlace</button>{isTouch() && <a className="button" href={smsUrl(message)}>SMS</a>}{canShare() && <Button type="button" busy={sharing} onClick={() => void share()}>Compartir</Button>}</div>
     <p className="note" role="status">{note || (local ? (__LAN_HOST__ ? 'Este enlace abre en los aparatos de tu misma red Wi-Fi.' : 'Estás en localhost: este enlace solo abre en esta computadora.') : 'Compártelo solo con personas que conoces.')}</p></section>;
@@ -60,6 +62,6 @@ export function Results({ view, engine }: { view: View; engine: Engine }) {
   useEffect(() => engine.input.pause(), [engine]);
   return <div className="cover center results"><p className={`verdict ${draw ? '' : won ? 'won' : 'lost'}`}>{draw ? 'Empate' : won ? 'Victoria' : 'Derrota'}</p><p className="score"><span style={{ color: TEAMS[0].css }}>{view.score[0]}</span> – <span style={{ color: TEAMS[1].css }}>{view.score[1]}</span></p>
     <Board view={view} />{best && <p className="note">Más daño: <b>{best.name}</b>, {best.damage}</p>}
-    <div className="pair"><Leave text="Volver al menú" /><Button className="primary" busy={me.ready} onClick={() => { engine.input.release(); session.send('ready'); }}>{me.ready ? `Esperando (${ready} de ${people.length})` : 'Revancha'}</Button></div><p className="note">La sala se cierra en {view.seconds} s</p></div>;
+    <div className="pair"><Leave text="Volver al menú" /><Button className="primary" busy={me.ready} onClick={() => { engine.input.release(); session.send('ready'); }}>{me.ready ? `Esperando (${ready} de ${people.length})` : 'Revancha'}</Button></div><p className="note">{view.lasting ? `Todos regresan a la sala en ${view.seconds} s` : `La sala se cierra en ${view.seconds} s`}</p></div>;
 }
 export { Leave };

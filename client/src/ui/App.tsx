@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { session } from '../net/Session';
 import type { Engine } from '../game/Engine';
 import { useStore } from '../utils/store';
-import { invitedTo } from '../utils/invite';
+import { invitedTo, wantsToInvite } from '../utils/invite';
 import { settings } from '../utils/settings';
 import { Loader } from './bits';
 import { FullscreenKeeper } from './FullscreenButton';
@@ -14,20 +14,21 @@ export function App() { return <><FullscreenKeeper /><Pages /></>; }
 
 function Pages() {
   const status = useStore(session.status); const view = useStore(session.view);
-  const [invited, setInvited] = useState(false);
+  const [invited, setInvited] = useState('');
   useEffect(() => {
-    /** An invitation link goes straight into its room, once: a reload must not join again. */
+    /** An invitation link goes straight into its room, and '#invitar' into a new one, once: a reload must not do it again. */
     const accept = async () => {
-      const code = invitedTo(window.location.hash); if (!code || session.status.get() !== 'off') return;
+      const code = invitedTo(window.location.hash); if ((!code && !wantsToInvite(window.location.hash)) || session.status.get() !== 'off') return;
       history.replaceState(null, '', window.location.pathname);
-      const { name, character, loadout } = settings.get(); setInvited(true);
-      await session.join({ kind: 'private', size: 1, level: 'normal', name: name.trim() || 'Jugador', character, ...loadout }, code); setInvited(false);
+      const { name, character, loadout } = settings.get(); setInvited(code ? 'Entrando a la sala…' : 'Creando tu sala…');
+      const me = { name: name.trim() || 'Jugador', character, ...loadout };
+      await (code ? session.visit(code, me) : session.invite(me)); setInvited('');
     };
     const onHash = () => void accept();
     void session.restore().then(accept); window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
-  if (!view && invited) return <main className="center"><Loader text="Entrando a la sala…" /></main>;
+  if (!view && invited) return <main className="center"><Loader text={invited} /></main>;
   if (!view) return status === 'reconnecting' ? <main className="center"><Loader text="Volviendo a tu partida…" /></main> : <Menu />;
   return <Game key={view.map} map={view.map} />;
 }
