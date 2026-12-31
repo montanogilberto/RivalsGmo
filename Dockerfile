@@ -7,6 +7,8 @@ COPY server/package.json server/
 COPY client/package.json client/
 RUN npm ci
 COPY . .
+# Opcional: dirección del menú de juegos al que regresa el botón Inicio.
+ARG VITE_HOME_URL
 RUN npm run typecheck && npm run build
 
 FROM node:22-slim

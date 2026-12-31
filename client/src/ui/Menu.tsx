@@ -7,6 +7,7 @@ import { change, settings } from '../utils/settings';
 import { useStore } from '../utils/store';
 import { CharacterPicker, Hero } from './CharacterPicker';
 import { FullscreenButton } from './FullscreenButton';
+import { HomeButton } from './HomeButton';
 import { Online } from './Online';
 import { Button, Choice, Controls, LoadoutPicker, SettingsForm } from './bits';
 
@@ -17,12 +18,12 @@ const OTHERS: readonly { id: JoinKind; title: string; text: string }[] = [
 ];
 
 export function Menu() {
-  const error = useStore(session.error);
+  const error = useStore(session.error); const busy = useStore(session.status) !== 'off';
   const [tab, setTab] = useState<Tab>('jugar');
   return (
     <main className="menu">
       <header><div className="logo" aria-hidden="true"><i /><i /><i /><i /><s /></div><div><h1>{GAME_NAME}</h1><p>Duelos en primera persona. Gana quien tome cinco asaltos.</p></div></header>
-      <nav>{([['jugar', 'Jugar'], ['armas', 'Equipo'], ['ajustes', 'Ajustes']] as const).map(([id, text]) => <button key={id} className={tab === id ? 'on' : ''} aria-current={tab === id} onClick={() => setTab(id)}>{text}</button>)}</nav>
+      <nav>{([['jugar', 'Jugar'], ['armas', 'Equipo'], ['ajustes', 'Ajustes']] as const).map(([id, text]) => <button key={id} className={tab === id ? 'on' : ''} aria-current={tab === id} onClick={() => setTab(id)}>{text}</button>)}<HomeButton disabled={busy} /></nav>
       <Online />
       {error && <p className="error" role="alert">{error}</p>}
       {tab === 'jugar' && <PlayForm />}
