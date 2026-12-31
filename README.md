@@ -23,6 +23,16 @@ Abre http://localhost:5180. El servidor de juego usa el puerto 2570.
 | `npm run build` | Compila cliente y servidor |
 | `npm start` | Sirve el juego compilado (`PORT` cambia el puerto) |
 
+## Regreso al Home
+
+El botón **Inicio** (menú principal, pausa y resultados) cierra la partida, si hay una, y abre el menú de juegos manuGames en la misma pestaña. La dirección se define en `client/src/utils/home.ts` y no lleva datos de la partida.
+
+| Variable | Qué hace | Si falta |
+| --- | --- | --- |
+| `VITE_HOME_URL` | Dirección del menú de juegos | `http://localhost:5194` en desarrollo; `https://manugames.azurewebsites.net` en producción |
+
+Se lee al compilar el cliente, no al arrancar el servidor: `VITE_HOME_URL=https://… npm run build`, o `docker build --build-arg VITE_HOME_URL=https://… .`
+
 ## Modos
 
 - **Partida rápida:** botón **Jugar**. Entra de inmediato a la partida pública, que es la misma para todos: de 1 a 10 personas (`PUBLIC_SIZE`), y si se llena se abre otra. No se elige tamaño; los bots ocupan los lugares libres y cada persona que llega reemplaza a uno, también con la partida empezada.
