@@ -8,7 +8,7 @@ const HARD = 1.25;
  * Virtual stick, from Super GMO. It appears under the finger anywhere in its zone, so nobody has to look for it, and goes back to its place on release.
  * `onMove` gets -1..1 on each axis, down positive.
  */
-export function Stick({ radius, onMove }: { radius: number; onMove: (x: number, y: number, hard: boolean) => void }) {
+export function Stick({ className, radius, onMove }: { className: string; radius: number; onMove: (x: number, y: number, hard: boolean) => void }) {
   const base = useRef<HTMLDivElement>(null);
   const finger = useRef<{ id: number; x: number; y: number } | null>(null);
   const set = (vars: Record<string, number>) => { for (const [k, v] of Object.entries(vars)) base.current?.style.setProperty(k, `${v}px`); };
@@ -41,5 +41,5 @@ export function Stick({ radius, onMove }: { radius: number; onMove: (x: number, 
     set({ '--x': 0, '--y': 0, '--bx': 0, '--by': 0 });
     onMove(0, 0, false);
   };
-  return <div className="stick-zone" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}><div className="stick" ref={base}><div className="knob" /></div></div>;
+  return <div className={`touch-zone ${className}-zone`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}><div className={`stick-base ${className}`} ref={base}><div className="knob" /></div></div>;
 }

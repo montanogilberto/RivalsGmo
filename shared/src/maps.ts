@@ -2,13 +2,16 @@ import type { KitKind } from './config.ts';
 import type { Box } from './geometry.ts';
 
 export type Finish = 'concrete' | 'metal' | 'wood' | 'stone' | 'sand' | 'plaster' | 'dirt' | 'grass' | 'bark' | 'snow' | 'ice' | 'asphalt' | 'coral' | 'flesh' | 'lava' | 'glow';
-export interface Block extends Box { finish: Finish; color: number; /** Stripe in the colour of the nearest team. */ trim?: boolean; /** Stops everything but is not drawn: what keeps people inside above a low wall. */ hidden?: boolean }
+export interface Block extends Box { finish: Finish; color: number; /** Stripe in the colour of the nearest team. */ trim?: boolean; /** Stops everything but is not drawn: what keeps people inside above a low wall. */ hidden?: boolean; /** Drawn as this instead of a box. Its solid part is still the box. */ look?: Look }
+export type Look = 'rock' | 'trunk' | 'log';
 export interface Spawn { x: number; z: number; yaw: number }
 export interface KitSpot { kind: KitKind; x: number; z: number }
 export interface ArenaMap {
   id: MapId; name: string; blurb: string;
   /** Half size of the floor. */
   halfX: number; halfZ: number;
+  /** No walls to be seen: the place goes on past its limits, which are invisible. */
+  open?: boolean;
   floor: { finish: Finish; color: number };
   blocks: readonly Block[];
   /** By team. */
@@ -20,8 +23,8 @@ export const MAP_IDS = ['astillero', 'cantera', 'selva', 'playa', 'ciudad', 'des
 export type MapId = (typeof MAP_IDS)[number];
 export const isMapId = (v: unknown): v is MapId => MAP_IDS.includes(v as MapId);
 
-type Row = [x: number, z: number, w: number, d: number, h: number, finish: Finish, color: number, y?: number, trim?: boolean];
-const block = ([x, z, w, d, h, finish, color, y = 0, trim = false]: Row): Block => ({ x, y, z, w, h, d, finish, color, trim });
+type Row = [x: number, z: number, w: number, d: number, h: number, finish: Finish, color: number, y?: number, trim?: boolean, look?: Look];
+const block = ([x, z, w, d, h, finish, color, y = 0, trim = false, look]: Row): Block => ({ x, y, z, w, h, d, finish, color, trim, ...(look ? { look } : {}) });
 
 /** Turns half a map around its centre, so neither team ever has the better side. */
 function twofold(half: Row[], centre: Row[]): Block[] {
@@ -99,23 +102,32 @@ function fence(hx: number, hz: number, finish: Finish, color: number, h = 3.2): 
 const shelter = (x: number, finish: Finish, color: number, h = 2.6): Row[] => [[x, 0, 1, 8, h, finish, color, 0, true], [x, -10, 1, 4, h, finish, color, 0, true], [x, 10, 1, 4, h, finish, color, 0, true]];
 const STARTS = [0, -3, 3, -6.5, 6.5] as const;
 
-const MOSSY = 0x8d958c; const BARK = 0x6b4a2f;
+/** The limits of an open place: they stop everything and nobody sees them. */
+const limits = (hx: number, hz: number): Block[] => walls(hx, hz, 12, 'stone', 0).map((b) => ({ ...b, hidden: true }));
+
+const MOSSY = 0x8d958c; const BARK = 0x6b4a2f; const TEMPLE_STONE = 0xa0a698;
+const tree = (x: number, z: number, w = 1.1): Row => [x, z, w, w, 7.5, 'bark', BARK, 0, false, 'trunk'];
+const rock = (x: number, z: number, w: number, d: number, h: number): Row => [x, z, w, d, h, 'stone', 0x7f887c, 0, false, 'rock'];
+const log = (x: number, z: number, w: number, d: number): Row => [x, z, w, d, 1.1, 'bark', 0x7a5636, 0, false, 'log'];
 const selva: ArenaMap = {
-  id: 'selva', name: 'Selva', blurb: 'Templo en ruinas entre árboles y troncos caídos: mucha cobertura.',
-  halfX: 24, halfZ: 16, floor: { finish: 'grass', color: 0x4c7a36 },
-  blocks: [...fence(24, 16, 'stone', 0x7f8a7c), ...twofold([
-    ...shelter(-18.5, 'stone', MOSSY),
-    // Trees.
-    [-14.4, -5.6, 1.1, 1.1, 6, 'bark', BARK], [-6.6, -11.6, 1.2, 1.2, 6, 'bark', BARK], [-9.4, 6.4, 1.1, 1.1, 6, 'bark', BARK], [-13.6, 13.2, 1.2, 1.2, 6, 'bark', BARK],
-    // Fallen logs.
-    [-10.6, -8.8, 5.4, 1, 1.1, 'bark', 0x7a5636], [-5.4, 9.4, 1, 5, 1.1, 'bark', 0x7a5636],
-    // What is left of the walls.
-    [-13.6, 6.6, 1, 5, 2.5, 'stone', MOSSY], [-2.4, -7.4, 4.6, 1, 2.5, 'stone', MOSSY], [-1.6, -13.4, 1, 3, 1.2, 'stone', MOSSY], [-10.4, 1.4, 1.4, 3, 1.2, 'stone', MOSSY], [-10.2, 11.8, 1.5, 1.5, 1.4, 'wood', PLANK],
+  id: 'selva', name: 'Selva', blurb: 'Selva abierta: un templo en ruinas entre árboles, rocas y troncos caídos.',
+  halfX: 38, halfZ: 25, open: true, floor: { finish: 'grass', color: 0x4c7a36 },
+  blocks: [...limits(38, 25), ...twofold([
+    // Where a team starts: the forest opens in front of it, and rocks and trunks break the view of the other side.
+    rock(-28.5, -4.8, 2.6, 2.2, 2.2), rock(-27.6, 4.9, 2.2, 2.8, 2), tree(-29.6, 10.4), tree(-30.4, -11.2, 1.3), tree(-25.4, 0.4, 1.2),
+    log(-24, -9.6, 1.1, 5.4), log(-23.4, 9.8, 5.2, 1.1),
+    // North side: rocks to go around, and the medkit.
+    rock(-20.6, -15.6, 3.6, 2.8, 2.6), tree(-15.6, -20.4), tree(-24.6, -20.2, 1.2), rock(-12.4, -17.2, 2, 1.8, 1.2), tree(-9.6, -13.6, 1.2), log(-5.8, -18.6, 5.4, 1.1), rock(-1.8, -22, 2.4, 2, 2.2),
+    // South side: longer views between trees.
+    tree(-17.8, 15.2, 1.2), rock(-22.6, 20.4, 3, 2.2, 1.3), tree(-12.2, 21.6), rock(-9.8, 15.2, 3.2, 2.4, 2.4), tree(-4.4, 20.2, 1.2), log(-15.2, 18.6, 1.1, 4.6),
+    // What is left of the walls of the temple.
+    [-16.8, -4.4, 1, 6, 2.5, 'stone', MOSSY, 0, true], [-16.8, 4.6, 1, 4.6, 2.5, 'stone', MOSSY, 0, true], [-13.6, 9.2, 4.6, 1, 1.3, 'stone', MOSSY], [-10.8, -8.6, 4.4, 1, 2.5, 'stone', MOSSY], [-7.4, 9.4, 1, 3.4, 2.5, 'stone', MOSSY],
+    rock(-19.8, 0.2, 1.6, 1.8, 1.2), tree(-12.6, 2.6), [-10.4, -2.6, 1.4, 3, 1.2, 'stone', MOSSY], [-20.6, -9.8, 1.5, 1.5, 1.4, 'wood', PLANK],
     // Steps and columns of the temple.
-    [-5, 0, 0.8, 4.4, 0.45, 'stone', 0xa0a698], [-4.2, 0, 0.8, 4.4, 0.9, 'stone', 0xa0a698], [-3, 2.4, 0.9, 0.9, 2.6, 'stone', 0xa0a698, 1.3], [-3, -2.4, 0.9, 0.9, 1.3, 'stone', 0xa0a698, 1.3],
-  ], [[0, 0, 7.6, 6.4, 1.3, 'stone', 0x9aa196], [0, 0, 1.8, 1.8, 1.9, 'stone', MOSSY, 1.3, true]])],
-  spawns: spawns(22, STARTS),
-  kits: kits([{ kind: 'medkit', x: 0, z: -10.5 }, { kind: 'sphere', x: -9, z: -4 }]),
+    [-6.6, 0, 0.8, 5, 0.45, 'stone', TEMPLE_STONE], [-5.8, 0, 0.8, 5, 0.9, 'stone', TEMPLE_STONE], [-4.5, 3.4, 1, 1, 3.2, 'stone', TEMPLE_STONE, 1.3], [-4.5, -3.4, 1, 1, 1.3, 'stone', TEMPLE_STONE, 1.3], [0, 3.4, 1, 1, 2.2, 'stone', TEMPLE_STONE, 1.3],
+  ], [[0, 0, 10.8, 8.4, 1.3, 'stone', 0x9aa196], [0, 0, 2, 2.6, 2.4, 'stone', MOSSY, 1.3, true]])],
+  spawns: spawns(34.5, STARTS),
+  kits: kits([{ kind: 'medkit', x: -1, z: -13 }, { kind: 'sphere', x: -14.2, z: -6 }]),
 };
 
 const HULL = 0x8a5a34; const BAGS = 0xb7a27a;

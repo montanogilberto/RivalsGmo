@@ -88,8 +88,10 @@ button { touch-action: manipulation; }
 .menu { --pad: clamp(1.2rem, 4vw, 3.5rem); } .cover { --pad: clamp(1rem, 3vw, 2.4rem); } .pause { --pad: 1rem; }
 .game { -webkit-user-select: none; -webkit-touch-callout: none; } .game canvas { touch-action: none; }
 .touch { --edge: calc(14px + var(--right)); --floor: calc(14px + var(--bottom)); position: absolute; inset: 0; }
-.stick-zone { position: absolute; left: 0; bottom: 0; width: 40%; height: 62%; pointer-events: auto; touch-action: none; }
-.stick { position: absolute; left: calc(18px + var(--left)); bottom: var(--floor); width: 128px; height: 128px; border-radius: 50%; background: #14101c80; border: 2px solid #f7efe040; display: grid; place-items: center; transform: translate(var(--bx, 0), var(--by, 0)); }
+.touch-zone { position: absolute; pointer-events: auto; touch-action: none; } .stick-zone { left: 0; bottom: 0; width: 40%; height: 62%; }
+.look-zone { right: calc(var(--edge) + 206px); bottom: var(--floor); width: 104px; height: 104px; } .look { inset: 0; }
+.stick { left: calc(18px + var(--left)); bottom: var(--floor); width: 128px; height: 128px; }
+.stick-base { position: absolute; border-radius: 50%; background: #14101c80; border: 2px solid #f7efe040; display: grid; place-items: center; transform: translate(var(--bx, 0), var(--by, 0)); }
 .knob { width: 54px; height: 54px; border-radius: 50%; background: #f7efe0a0; transform: translate(var(--x, 0), var(--y, 0)); }
 .pads { position: absolute; right: var(--edge); bottom: var(--floor); display: grid; grid-template: repeat(3, 60px) / repeat(3, 60px); grid-template-areas: 'pinata reload aim' 'crouch fire fire' 'jump fire fire'; gap: 6px; }
 .pad { pointer-events: auto; touch-action: none; min-height: 0; padding: 2px; border: 2px solid #f7efe073; border-radius: 50%; background: #14101c60; font-size: 11px; line-height: 1.15; text-shadow: 0 1px 3px #000; } .pad:hover:not(:disabled) { background: #14101c60; } .pad:active:not(:disabled) { background: #f7efe070; }
@@ -107,3 +109,7 @@ button { touch-action: manipulation; }
   .by-touch .top { top: calc(62px + var(--top)); } .by-touch .heads .avatar { width: 18px; height: 18px; } .by-touch .feed { top: calc(130px + var(--top)); } .by-touch .health { top: calc(124px + var(--top)); } .by-touch .mates { top: calc(160px + var(--top)); }
   .by-touch .weapon { bottom: calc(214px + var(--bottom)); } .stick-zone { height: 34%; } .by-touch > .board { top: calc(130px + var(--top)); }
 }
+/* No room for a second stick: dragging still turns the view. */
+@media (max-width: 640px) { .look-zone { display: none; } }
+/* The weapons go between the two sticks. */
+@media (min-width: 641px) and (orientation: landscape) { .by-touch .weapon { left: calc(50% - 89px + (var(--left) - var(--right)) / 2); } }

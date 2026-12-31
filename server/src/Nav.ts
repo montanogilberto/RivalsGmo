@@ -6,12 +6,16 @@ export class Nav {
   private readonly w: number;
   private readonly h: number;
   private readonly open: Uint8Array;
+  /** Cells with nothing solid anywhere near: there is no need to look at the blocks. */
+  private readonly wide: Uint8Array;
   private readonly map: ArenaMap;
   constructor(map: ArenaMap) {
     this.map = map;
     this.w = Math.floor((map.halfX * 2) / CELL); this.h = Math.floor((map.halfZ * 2) / CELL);
     this.open = new Uint8Array(this.w * this.h);
     for (let i = 0; i < this.open.length; i++) { const p = this.at(i); this.open[i] = this.free(p.x, p.z) ? 1 : 0; }
+    this.wide = new Uint8Array(this.open.length); const reach = CELL / 2 + BODY.radius + 0.01;
+    for (let i = 0; i < this.wide.length; i++) { const p = this.at(i); this.wide[i] = Math.abs(p.x) < map.halfX - reach && Math.abs(p.z) < map.halfZ - reach && !map.blocks.some((b) => Math.abs(p.x - b.x) < b.w / 2 + reach && Math.abs(p.z - b.z) < b.d / 2 + reach) ? 1 : 0; }
   }
   private at(i: number): { x: number; z: number } { return { x: ((i % this.w) + 0.5) * CELL - this.map.halfX, z: (Math.floor(i / this.w) + 0.5) * CELL - this.map.halfZ }; }
   private free(x: number, z: number): boolean {
@@ -28,7 +32,10 @@ export class Nav {
   /** Straight walk without bumping into anything. */
   clear(a: { x: number; z: number }, b: { x: number; z: number }): boolean {
     const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.3);
-    for (let i = 1; i <= n; i++) if (!this.free(a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n)) return false;
+    for (let i = 1; i <= n; i++) {
+      const x = a.x + ((b.x - a.x) * i) / n; const z = a.z + ((b.z - a.z) * i) / n;
+      if (!this.wide[Math.floor((z + this.map.halfZ) / CELL) * this.w + Math.floor((x + this.map.halfX) / CELL)] && !this.free(x, z)) return false;
+    }
     return true;
   }
   /** Corners to walk through, the last one next to `to`. */

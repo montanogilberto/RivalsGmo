@@ -23,3 +23,12 @@ it('a quick press counts once, and nothing stays pressed after falling or pausin
   input.press('fire'); input.toggleAim(); input.toggleCrouch(); input.steer(1, 1, true); input.release();
   expect(input.read(0)).toMatchObject({ fire: false, aim: false, crouch: false, sprint: false, forward: 0, side: 0 }); input.dispose();
 });
+it('the look stick turns the view, and the move stick turns it gently unless the player is aiming', () => {
+  const { canvas, input } = make(); input.lookAround(1, 0); input.glide(0.1); const fast = -input.yaw; expect(fast).toBeGreaterThan(0);
+  input.lookAround(0, -1); input.glide(0.1); expect(input.pitch).toBeGreaterThan(0); input.lookAround(0, 0);
+  input.yaw = 0; input.steer(1, 0, false); input.glide(0.1); expect(input.yaw).toBeLessThan(0); expect(-input.yaw).toBeLessThan(fast);
+  input.yaw = 0; input.steer(-1, 0, false); input.glide(0.1); expect(input.yaw).toBeGreaterThan(0);
+  input.yaw = 0; input.press('fire'); input.glide(0.1); input.let('fire'); input.toggleAim(); input.glide(0.1); input.toggleAim();
+  canvas.dispatchEvent(finger('pointerdown', 1, 100, 100)); input.glide(0.1); expect(input.yaw).toBe(0);
+  input.lookAround(1, 1); input.release(); input.glide(0.1); expect(input.yaw).toBe(0); input.dispose();
+});

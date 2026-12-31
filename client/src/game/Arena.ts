@@ -7,6 +7,8 @@ import { TEAMS, type ArenaMap, type Block, type Finish } from '@asalto/shared';
 import { Materials, loadSurfaces, solidBox } from './materials';
 import { Sky } from './sky/sky';
 import { LOOKS } from './worlds/looks';
+import { mossy, naturalShape } from './worlds/natural';
+import { noise2 } from './worlds/noise';
 import { Scenery } from './worlds/scenery';
 import { Air } from './worlds/weather';
 
@@ -60,13 +62,14 @@ export class Arena {
 
     const parts = new Map<string, { finish: Finish; color: number; geometry: BufferGeometry[] }>();
     const put = (finish: Finish, color: number, w: number, h: number, d: number, x: number, y: number, z: number) => {
-      const key = finish + color; let p = parts.get(key); if (!p) parts.set(key, p = { finish, color, geometry: [] }); p.geometry.push(solidBox(finish, w, h, d, x, y, z));
+      const key = finish + color; let p = parts.get(key); if (!p) parts.set(key, p = { finish, color, geometry: [] }); const g = solidBox(finish, w, h, d, x, y, z); p.geometry.push(map.open && finish === 'stone' ? mossy(g) : g);
     };
+    const grown = (b: Block) => { const key = b.finish + b.color; let p = parts.get(key); if (!p) parts.set(key, p = { finish: b.finish, color: b.color, geometry: [] }); p.geometry.push(naturalShape(b)); };
     const glow: BufferGeometry[][] = [[], []];
-    for (const b of map.blocks) { if (b.hidden) continue; put(b.finish, b.color, b.w, b.h, b.d, b.x, b.y, b.z); this.dress(b, put, glow); }
+    for (const b of map.blocks) { if (b.hidden) continue; if (b.look) { grown(b); continue; } put(b.finish, b.color, b.w, b.h, b.d, b.x, b.y, b.z); this.dress(b, put, glow); }
     const own = map.id === 'astillero' || map.id === 'cantera'; if (own) this.surroundings(map, put);
     // The scenery is outside: it throws no shadow, so the map of shadows keeps its detail for the arena.
-    this.scenery = own ? null : new Scenery(map, mood, dir, o.textures > 256 ? 1 : 0); if (this.scenery) scene.add(this.scenery.group);
+    this.scenery = own ? null : new Scenery(map, mood, dir, o.textures > 256 ? 1 : 0, o.textures > 256 ? 2 : o.shadows > 0 ? 1 : 0); if (this.scenery) scene.add(this.scenery.group);
     this.air = (mood.weather ?? []).map((w) => new Air(w, o.shadows === 0)); for (const a of this.air) scene.add(a.points);
     for (const p of parts.values()) {
       const mesh = new Mesh(mergeGeometries(p.geometry), this.materials.get(p.finish, p.color)); mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh); p.geometry.forEach((g) => g.dispose());
@@ -77,9 +80,20 @@ export class Arena {
       const g = new PlaneGeometry(w, d); g.rotateX(-Math.PI / 2); g.translate(0, y, 0); const uv = g.getAttribute('uv'); const p = g.getAttribute('position'); for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) / 4.5, p.getZ(i) / 4.5);
       g.setAttribute('color', new BufferAttribute(new Float32Array(uv.count * 3).fill(1), 3)); const m = new Mesh(g, this.materials.get(finish, color)); m.receiveShadow = true; scene.add(m);
     };
-    floor(map.floor.finish, map.floor.color, map.halfX * 2, map.halfZ * 2, 0); if (mood.outside) floor(mood.outside.finish, mood.outside.color, 500, 500, -0.06);
-    this.markings(map);
+    if (map.open) this.ground(map); else floor(map.floor.finish, map.floor.color, map.halfX * 2, map.halfZ * 2, 0); if (mood.outside) floor(mood.outside.finish, mood.outside.color, 500, 500, -0.06);
+    if (!map.open) this.markings(map);
     this.flags = mood.flags ? this.hang(map) : null;
+  }
+
+  /** The same ground inside and outside, with bare earth where people walk: nothing on it shows where the arena ends. */
+  private ground(map: ArenaMap): void {
+    const [w, d] = [map.halfX * 2 + 80, map.halfZ * 2 + 80]; const g = new PlaneGeometry(w, d, Math.round(w / 1.2), Math.round(d / 1.2)); g.rotateX(-Math.PI / 2); const uv = g.getAttribute('uv'); const p = g.getAttribute('position'); const colors = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) {
+      const [x, z] = [p.getX(i), p.getZ(i)]; uv.setXY(i, x / 4.5, z / 4.5); const within = Math.max(Math.abs(x) / map.halfX, Math.abs(z) / map.halfZ);
+      const bare = MathUtils.smoothstep(noise2(x * 0.16 + 40, z * 0.16 + 40, 11) * 0.7 + noise2(x * 0.5, z * 0.5, 12) * 0.3, 0.45, 0.68) * (1 - MathUtils.smoothstep(within, 0.8, 1.05)); const k = 0.82 + noise2(x * 0.3, z * 0.3, 13) * 0.3;
+      colors.set([k * (1 + bare * 0.75), k * (1 - bare * 0.12), k * (1 + bare * 0.1)], i * 3);
+    }
+    g.setAttribute('color', new BufferAttribute(colors, 3)); const m = new Mesh(g, this.materials.get(map.floor.finish, map.floor.color)); m.receiveShadow = true; this.scene.add(m);
   }
 
   /** Small relief that makes a block look like what it is. Never sticks out enough to mislead about its size. */
@@ -144,7 +158,7 @@ export class Arena {
   private readonly time = { value: 0 };
   update(t: number, at: Vector3): void { this.time.value = t; this.sky.update(t); this.sky.mesh.position.copy(at); this.scenery?.update(t); for (const a of this.air) a.update(t, at); }
   dispose(): void {
-    this.sky.dispose(); this.environment.dispose(); this.materials.dispose(); this.sun.dispose(); (this.flags?.material as MeshStandardMaterial | undefined)?.map?.dispose();
+    this.scenery?.dispose(); this.sky.dispose(); this.environment.dispose(); this.materials.dispose(); this.sun.dispose(); (this.flags?.material as MeshStandardMaterial | undefined)?.map?.dispose();
     this.scene.traverse((o) => { if (o instanceof Mesh || o instanceof Points) { (o.geometry as BufferGeometry).dispose(); (o.material as Material).dispose(); } if (o instanceof InstancedMesh) o.dispose(); });
   }
 }

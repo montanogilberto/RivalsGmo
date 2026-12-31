@@ -38,12 +38,11 @@ export const LOOKS: Readonly<Record<MapId, Look>> = {
     sky: { air: { rayleigh: [1, 0.95, 0.9], mie: 4, soot: [0, 0.25, 0.7] }, brightness: 0.4, clouds: { cover: 0.4, color: 0xffe3c4 }, disc: { color: 0xffd7a0, size: 1.8 } },
   },
   selva: {
-    sun: { height: 38, side: 52, color: 0xffc890, strength: 3.6 }, haze: 0x86ab9b, fog: [18, 95], above: 0xdcf2e6, below: 0x8a8058, fill: 1.1, outside: { finish: 'grass', color: 0x3c6a30 },
+    sun: { height: 38, side: 52, color: 0xffc890, strength: 3.6 }, haze: 0x86ab9b, fog: [22, 115], above: 0xdcf2e6, below: 0x8a8058, fill: 1.1, outside: { finish: 'grass', color: 0x4c7a36 },
     sky: { air: { rayleigh: [1, 1.08, 1], mie: 1.6, forward: 0.74 }, brightness: 0.62, clouds: { cover: 0.42, color: 0xfffaf0 }, disc: { color: 0xfff0cc, size: 1.1 } },
     layers: [
-      { shape: 'trunk', options: { thick: 0.045, branches: 5 }, variants: 3, color: 0x7a5636, count: 110, from: 2, depth: 26, size: [8, 13], sink: 0.02 },
       { shape: 'crag', options: { h: 1.6, taper: 0.75, strata: 5, rough: 0.5, wide: 1.5 }, color: 0x6f7a6c, count: 26, from: 6, depth: 22, size: [1.4, 3.4], sink: 0.15 },
-      { shape: 'ruin', options: { kind: 'colonnade', columns: 5, h: 6 }, color: 0x9aa196, count: 5, from: 4, depth: 5, size: [1, 1.3], facing: true },
+      { shape: 'ruin', options: { kind: 'colonnade', columns: 5, h: 6 }, color: 0x9aa196, count: 5, from: 7, depth: 6, size: [1, 1.3], facing: true },
     ],
     weather: [{ count: 220, color: 0xf4ffc8, size: 0.035, velocity: [0.12, 0.05, 0], sway: 0.9, opacity: 0.55, light: true }, { count: 70, color: 0xe8ff9a, size: 0.05, velocity: [0.05, 0.02, 0], sway: 1.6, opacity: 0.9, light: true }],
   },
