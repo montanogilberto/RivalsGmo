@@ -162,6 +162,14 @@ describe('people take the places of bots', () => {
     f.hp = 100; f.alive = true; send({ yaw: 1.5, crouch: true }); m.step(); expect(f.yaw).toBeCloseTo(1.5, 2); expect(f.seq).toBe(seq);
     m.step(); expect(f.yaw).toBeCloseTo(1.5, 2);
   });
+  it('after the results the people stay together, without bots, and can play again', () => {
+    const { state, m } = filled(); m.replaceBot('b', 'B', {});
+    for (let k = 0; k < 60_000 && state.phase !== 'results'; k++) m.step();
+    m.regroup(); expect([state.phase, state.until, state.score0, state.score1, state.round]).toEqual(['waiting', 0, 0, 0, 0]);
+    expect([...state.fighters.keys()].sort()).toEqual(['a', 'b']); expect([...state.fighters.values()].every((f) => f.alive && !f.ready && f.kills === 0)).toBe(true);
+    m.add('c', 'C', {}); m.begin(); expect([state.phase, state.fighters.size]).toEqual(['loadout', 6]); expect([...state.fighters.values()].filter((f) => f.team === 0)).toHaveLength(3);
+    m.regroup(); expect(state.phase).toBe('loadout');
+  });
   it('a match goes on to its end while people come and go', () => {
     const { state, m } = filled(5); let n = 0;
     for (let k = 0; k < 60_000 && state.phase !== 'results'; k++) { m.step(); if (k % 97 === 0) m.replaceBot(`p${++n}`, 'P', {}); if (k % 97 === 60) m.remove(`p${n}`); }

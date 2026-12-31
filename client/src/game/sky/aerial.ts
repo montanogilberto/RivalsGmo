@@ -61,5 +61,6 @@ export function setAerial(sky: SkyConfig, model: SkyModel | null, sun: Vector3, 
   const base = new Color(sky.gradient?.middle ?? 0); if (sky.horizon) base.add(new Color(sky.horizon.color).multiplyScalar(sky.horizon.strength * 0.7)); u.uAirBase.value.set(base.r, base.g, base.b);
   // Molecules take blue first; dust takes all alike, plus what its soot swallows.
   const loss = [5.8, 13.5, 33.1].map((r, c) => r * air.rayleigh[c]! + 12 * air.mie * (1.1 + (air.soot?.[c] ?? 0))); const mean = (loss[0]! + loss[1]! + loss[2]!) / 3;
-  u.uAirLoss.value.fromArray(loss.map((v) => Math.min(1.45, Math.max(0.65, v / mean)))); u.uAirShape.value.set(model.forward, 0.65, 60);
+  u.uAirLoss.value.fromArray(loss.map((v) => Math.min(1.45, Math.max(0.65, v / mean)))); // Under clouds the sky low down is darker than its air.
+  u.uAirShape.value.set(model.forward, 0.65 * (1 - Math.max(0, (sky.clouds?.cover ?? 0) - 0.55) * 2.5), 60);
 }

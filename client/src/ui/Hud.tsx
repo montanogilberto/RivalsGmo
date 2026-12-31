@@ -6,6 +6,7 @@ import { useStore } from '../utils/store';
 import { Avatar } from './Avatar';
 import { Controls, LoadoutPicker, SettingsForm, WeaponIcon } from './bits';
 import { FullscreenButton } from './FullscreenButton';
+import { HomeButton } from './HomeButton';
 import { Board, Invite, Leave } from './Screens';
 import { TouchControls } from './TouchControls';
 
@@ -50,6 +51,6 @@ function LifeBar({ me, healed }: { me: FighterView; healed: Healed | null }) {
 function Pause({ code, engine, changedQuality }: { code: string; engine: Engine; changedQuality: boolean }) {
   const [tab, setTab] = useState<'' | 'invitar' | 'armas' | 'ajustes' | 'controles'>('');
   return <div className="pause" onClick={(e) => { if (e.target === e.currentTarget) engine.input.lock(); }}><div className="panel"><button className="primary" onClick={() => engine.input.lock()}>Entrar al combate</button><p className="note">La partida no se detiene.{engine.input.touch ? '' : ' Esc suelta el mouse.'}</p>{code && <p className="note">Código para que entren tus amigos: <b>{code}</b></p>}
-    <nav>{([...(code ? [['invitar', 'Invitar']] as const : []), ['armas', 'Equipo'], ['ajustes', 'Ajustes'], ['controles', 'Controles']] as const).map(([id, t]) => <button key={id} className={tab === id ? 'on' : ''} aria-expanded={tab === id} onClick={() => setTab(tab === id ? '' : id)}>{t}</button>)}<FullscreenButton /><Leave text="Abandonar" /></nav>
+    <nav>{([...(code ? [['invitar', 'Invitar']] as const : []), ['armas', 'Equipo'], ['ajustes', 'Ajustes'], ['controles', 'Controles']] as const).map(([id, t]) => <button key={id} className={tab === id ? 'on' : ''} aria-expanded={tab === id} onClick={() => setTab(tab === id ? '' : id)}>{t}</button>)}<FullscreenButton /><Leave text="Abandonar" /><HomeButton /></nav>
     {tab === 'invitar' && <Invite code={code} />}{tab === 'armas' && <><p className="note">El cambio llega en el próximo asalto.</p><LoadoutPicker onChange={(l) => session.send('loadout', l)} /></>}{tab === 'ajustes' && <><SettingsForm />{changedQuality && <p className="note">La calidad gráfica cambia en la próxima partida.</p>}</>}{tab === 'controles' && <Controls />}</div></div>;
 }

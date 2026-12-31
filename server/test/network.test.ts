@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
-import type { Server } from '@colyseus/core';
-import { IDLE, encodeInput, type DuelState } from '@asalto/shared';
+import { matchMaker, type Server } from '@colyseus/core';
+import { CODE_IN_USE, IDLE, encodeInput, type DuelState } from '@asalto/shared';
 import { createApp } from '../src/app.ts';
+import type { DuelRoom } from '../src/DuelRoom.ts';
 
 const PORT = 28570; let server: Server;
 type R = Room<unknown, DuelState>;
@@ -61,6 +62,24 @@ describe('rooms over the network', () => {
     h.send('start'); await until(() => h.state.phase === 'loadout'); g.send('character', 'trol'); await sleep(200); expect(seen(g.sessionId)).toBe('chaman');
     const bots = [...h.state.fighters.values()].filter((f) => f.bot); expect(bots.length).toBe(4); expect(bots.every((f) => f.character === '')).toBe(true);
     await Promise.all([h.leave(), g.leave()]);
+  });
+  it('a private room opens again under its own code, never twice at once and never under a bad one', async () => {
+    const code = 'AB23CD'; const open = () => client().create('duel', { kind: 'private', size: 3, name: 'H', code });
+    const h = quiet(await open()); await until(() => !!h.state.code); expect([h.roomId, h.state.code, h.state.kind]).toEqual([code, code, 'private']);
+    await expect(open()).rejects.toMatchObject({ code: CODE_IN_USE });
+    const g = quiet(await client().joinById(code, { name: 'G' })); await Promise.all([h.leave(), g.leave()]); await sleep(300);
+    await expect(client().joinById(code, { name: 'G' })).rejects.toMatchObject({ code: 522 });
+    const again = quiet(await open()); expect(again.roomId).toBe(code); await again.leave();
+    const bad = quiet(await client().create('duel', { kind: 'private', size: 3, name: 'H', code: '../../x' })); expect(bad.roomId).toMatch(/^[A-Z2-9]{6}$/); await bad.leave();
+    const pub = quiet(await client().create('duel', { kind: 'quick', name: 'H', code: 'QQQQQQ' })); expect(pub.roomId).not.toBe('QQQQQQ'); await pub.leave();
+  });
+  it('a private room goes back to waiting after the results, open to others; a practice closes', async () => {
+    const finish = async (r: R) => { await until(() => r.state.phase === 'loadout'); const { state } = matchMaker.getLocalRoomById(r.roomId) as DuelRoom; Object.assign(state, { phase: 'results', until: state.tick + 15 }); await until(() => r.state.phase === 'results'); };
+    const h = quiet(await client().create('duel', { kind: 'private', size: 3, name: 'H' })); const g = quiet(await client().joinById(h.roomId, { name: 'G' })); h.send('start');
+    await finish(h); await until(() => h.state.phase === 'waiting'); expect([...h.state.fighters.keys()].sort()).toEqual([h.sessionId, g.sessionId].sort());
+    const late = quiet(await client().joinById(h.roomId, { name: 'late' })); await until(() => h.state.fighters.size === 3); h.send('start'); await until(() => g.state.phase === 'loadout');
+    await Promise.all([h.leave(), g.leave(), late.leave()]);
+    const p = quiet(await client().create('duel', { kind: 'bots', size: 3, name: 'P' })); p.reconnection.enabled = false; let closed = false; p.onLeave(() => { closed = true; }); await finish(p); await until(() => closed);
   });
   it('gets the seat back after a cut', async () => {
     const a = quiet(await client().create('duel', { kind: 'bots', size: 1, name: 'A' })); await until(() => a.state.phase === 'loadout');

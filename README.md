@@ -37,8 +37,9 @@ Se lee al compilar el cliente, no al arrancar el servidor: `VITE_HOME_URL=https:
 
 - **Partida rápida:** botón **Jugar**. Entra de inmediato a la partida pública, que es la misma para todos: de 1 a 10 personas (`PUBLIC_SIZE`), y si se llena se abre otra. No se elige tamaño; los bots ocupan los lugares libres y cada persona que llega reemplaza a uno, también con la partida empezada.
 - **Sala privada:** código de 6 caracteres; se invita con QR, WhatsApp, SMS (en teléfono), el menú de compartir o copiando el enlace. El enlace (`/#sala=CÓDIGO`) entra directo a la sala. El juego no manda mensajes por su cuenta: abre la app con el texto listo.
+  **Se escanea una sola vez:** cada aparato tiene su sala, siempre con el mismo código, y recuerda la última sala privada en la que estuvo (`client/src/utils/rooms.ts`, en el navegador). El menú muestra **Volver a la sala**: entra si está abierta y, si no, la abre con ese mismo código, llegue quien llegue primero. Al terminar una partida, si no hay revancha, todos regresan a la sala. **Cambiar código**, en Sala privada, deja fuera a quien tenía el anterior.
   Quien llega tarde entra con el mismo código y reemplaza a un bot. 1 vs 1 y 2 vs 2 empiezan solo con todos presentes.
-- **Invitar:** el botón del menú crea una sala privada de 3 vs 3 y muestra la invitación, con el mismo orden que las salas de manuGames: código, QR, WhatsApp y enlace. A un lado está **Tengo un código**. Durante la partida está en la pausa (Esc), también en la pública, que tiene su propio código. En desarrollo, desde `localhost`, el enlace usa la IP de la red local.
+- **Invitar:** el botón del menú abre tu sala, de 3 vs 3, y muestra la invitación, con el mismo orden que las salas de manuGames: código, QR, WhatsApp y enlace. A un lado está **Tengo un código**. `/#invitar` hace lo mismo al abrir la página: es la dirección para el botón Invitar de manuGames. Durante la partida está en la pausa (Esc), también en la pública, que tiene su propio código. En desarrollo, desde `localhost`, el enlace usa la IP de la red local.
 - **Práctica:** solo contra bots, fácil, normal o difícil.
 
 Con bots siempre hay al menos 5 participantes (`MIN_WITH_BOTS`), por eso el mínimo es 3 vs 3. Nadie entra mientras se muestran los resultados.
@@ -70,6 +71,20 @@ Astillero y Cantera, y los diez mundos de Super GMO: Selva, Playa, Ciudad, Desie
 La Selva es abierta (`open` en su plano): 76 × 50 m, sin cerca; el límite es invisible y lo marca la maleza de la orilla. Su bosque viene de Super GMO (`worlds/jungle.ts`, `worlds/foliage.ts`). Rocas, troncos y árboles se dibujan con `look`, pero para las reglas siguen siendo cajas. Dentro solo hay plantas bajas, para que nadie se esconda en algo que otra calidad gráfica no muestra.
 
 Para agregar una: su nombre en `MAP_IDS` y su plano en `shared/src/maps.ts`, y su aspecto en `LOOKS` (`client/src/game/worlds/looks.ts`). `npm test` comprueba que sea justa, que ningún equipo se vea al empezar y que los bots la terminen.
+
+## Gráficos
+
+Todo se genera en código; no se descarga ninguna textura. Nada de esto participa en las reglas: los choques siguen siendo cajas.
+
+| Qué | Dónde | Notas |
+| --- | --- | --- |
+| Geometría procedural | `solids.ts`, `worlds/terrain.ts`, `worlds/generators.ts` | Bordes gastados, terreno alrededor (`relief` en `LOOKS`), grúas de celosía, palmeras |
+| Texturas PBR | `textures.ts`, `materials.ts` | Color, normal y una textura con oclusión, rugosidad y metal. `wrap` cubre formas sin coordenadas |
+| Dispersión atmosférica | `sky/scattering.ts`, `sky/aerial.ts` | El cielo, y el aire entre el ojo y las cosas (reemplaza la niebla de three.js) |
+| Olas de Gerstner | `worlds/water.ts` | El mar de Playa y la superficie vista desde abajo en Océano |
+| Cáusticas | `caustics.ts` | Rayos trazados una vez al cargar; solo donde llega el sol |
+| Partículas en GPU | `Effects.ts`, `worlds/weather.ts` | La CPU solo escribe cómo nace cada una |
+| Luz volumétrica | `Volume.ts` | Rayos de sol, bruma y halos (`volume` en `LOOKS`). Apagada en calidad Baja |
 
 ## Estructura
 
