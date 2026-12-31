@@ -4,7 +4,7 @@ import type { Nav } from './Nav.ts';
 /** What separates an easy bot from a hard one. None of them sees through walls or shoots faster than its weapon. */
 const SKILL: Readonly<Record<BotLevel, { react: number; turn: number; error: number; headshots: number; throws: number }>> = {
   facil: { react: ticks(0.7), turn: 3.2, error: 0.085, headshots: 0, throws: 0.001 },
-  normal: { react: ticks(0.42), turn: 5.5, error: 0.045, headshots: 0.15, throws: 0.003 },
+  normal: { react: ticks(0.6), turn: 5.5, error: 0.065, headshots: 0.15, throws: 0.003 },
   dificil: { react: ticks(0.24), turn: 9, error: 0.022, headshots: 0.35, throws: 0.006 },
 };
 

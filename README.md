@@ -60,11 +60,13 @@ WASD mover · mouse apuntar · clic disparar · clic derecho mira · Shift corre
 
 No se usa Ctrl: Ctrl+W cierra la pestaña y el navegador no permite evitarlo.
 
-En teléfono y tableta: palanca a la izquierda (empujarla más allá del borde corre), arrastrar para apuntar y botones a la derecha; el dedo que dispara también apunta. **Mira** y **Agachar** se quedan puestos hasta tocarlos otra vez. La calidad empieza en Baja. **F** o el botón de Ajustes abre pantalla completa; al girar un Android se abre sola, y en iPhone el navegador no la ofrece.
+En teléfono y tableta: palanca izquierda para moverse (a los lados también gira la vista; empujarla más allá del borde corre), palanca derecha o arrastrar para apuntar, y botones a la derecha; en pantallas de menos de 640 px de ancho no cabe la segunda palanca y se apunta arrastrando; el dedo que dispara también apunta. **Mira** y **Agachar** se quedan puestos hasta tocarlos otra vez. La calidad empieza en Baja. **F** o el botón de Ajustes abre pantalla completa; al girar un Android se abre sola, y en iPhone el navegador no la ofrece.
 
 ## Arenas
 
 Astillero y Cantera, y los diez mundos de Super GMO: Selva, Playa, Ciudad, Desierto, Nieve, Volcán, Fábrica, Océano, Planeta Alien y Espacio. Cielo, luz, clima y escenario vienen de allá (`client/src/game/worlds`); los planos son nuevos y simétricos, porque allá eran recorridos para dos.
+
+La Selva es abierta (`open` en su plano): 76 × 50 m, sin cerca; el límite es invisible y lo marca la maleza de la orilla. Su bosque viene de Super GMO (`worlds/jungle.ts`, `worlds/foliage.ts`). Rocas, troncos y árboles se dibujan con `look`, pero para las reglas siguen siendo cajas. Dentro solo hay plantas bajas, para que nadie se esconda en algo que otra calidad gráfica no muestra.
 
 Para agregar una: su nombre en `MAP_IDS` y su plano en `shared/src/maps.ts`, y su aspecto en `LOOKS` (`client/src/game/worlds/looks.ts`). `npm test` comprueba que sea justa, que ningún equipo se vea al empezar y que los bots la terminen.
 

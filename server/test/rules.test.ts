@@ -81,12 +81,12 @@ describe('combat', () => {
   it('hits what is in the sights, more in the head, and never through a wall', () => {
     const { m, a, b, send, aimAt, fx } = duel(); a.crouch = false;
     send('a', { aim: true, ...aimAt(a, b, 1) }); m.step(); send('a', { aim: true, fire: true, ...aimAt(a, b, 1) }); m.step();
-    expect(b.hp).toBe(80);
+    expect(b.hp).toBe(88);
     for (let k = 0; k < 4; k++) { send('a', { aim: true, ...aimAt(a, b, 1.6) }); m.step(); }
-    send('a', { aim: true, fire: true, ...aimAt(a, b, 1.6) }); m.step(); expect(b.hp).toBe(48);
+    send('a', { aim: true, fire: true, ...aimAt(a, b, 1.6) }); m.step(); expect(b.hp).toBe(69);
     Object.assign(b, { x: -14, z: 0 }); Object.assign(a, { x: -22, z: 0 });
     for (let k = 0; k < 12; k++) { send('a', { fire: true, ...aimAt(a, b, 1) }); m.step(); }
-    expect(b.hp).toBe(48); expect(fx.filter((f) => f.e === 'hit')).toHaveLength(2);
+    expect(b.hp).toBe(69); expect(fx.filter((f) => f.e === 'hit')).toHaveLength(2);
   });
   it('judges a shot by what the shooter saw, up to the limit', () => {
     const shot = (late: number) => {
@@ -96,7 +96,7 @@ describe('combat', () => {
       b.z += 3; for (let k = 0; k < late; k++) { send('a', { aim: true, ...aimAt(a, old, 1) }); m.step(); }
       send('a', { aim: true, fire: true, seen: tick, ...aimAt(a, old, 1) }); m.step(); return b.hp;
     };
-    expect(shot(5)).toBe(80); expect(shot(30)).toBe(100);
+    expect(shot(5)).toBe(88); expect(shot(30)).toBe(100);
   });
   it('no damage between teammates', () => {
     const { m, a, b, send, aimAt } = duel(); b.team = a.team; send('a', { fire: true, ...aimAt(a, b, 1) }); m.step(); expect(b.hp).toBe(100);

@@ -23,7 +23,7 @@ const SHAPES: Readonly<Record<WeaponId, string>> = {
 export const WeaponIcon = ({ id }: { id: WeaponId }) => <svg className="weapon-icon" viewBox="0 0 96 42" aria-hidden="true"><path d={SHAPES[id]} /></svg>;
 
 const BARS: readonly [string, (id: WeaponId) => number][] = [
-  ['Daño', (id) => Math.min(1, (WEAPONS[id].damage * WEAPONS[id].pellets) / 110)], ['Cadencia', (id) => Math.min(1, 2 / WEAPONS[id].cooldown)],
+  ['Daño', (id) => Math.min(1, (WEAPONS[id].damage * WEAPONS[id].pellets) / 75)], ['Cadencia', (id) => Math.min(1, 2 / WEAPONS[id].cooldown)],
   ['Alcance', (id) => Math.min(1, WEAPONS[id].near / 45 + 0.12)], ['Precisión', (id) => 1 - Math.min(0.9, WEAPONS[id].aimSpread * 20)],
 ];
 export function LoadoutPicker({ onChange, disabled }: { onChange?: (l: Loadout) => void; disabled?: boolean }) {
@@ -41,5 +41,5 @@ export function SettingsForm() {
     <Choice<Quality> label="Calidad gráfica" value={s.quality} options={[{ id: 'baja', text: 'Baja' }, { id: 'media', text: 'Media' }, { id: 'alta', text: 'Alta' }]} onChange={(quality) => change({ quality })} /></div>;
 }
 export const CONTROLS: readonly [string, string][] = [['W A S D', 'Moverte'], ['Mouse', 'Apuntar'], ['Clic', 'Disparar'], ['Clic derecho', 'Mira'], ['Shift', 'Correr'], ['Espacio', 'Saltar'], ['C', 'Agacharte; corriendo, barrerte'], ['R', 'Recargar'], ['1 2 3 / rueda', 'Cambiar de arma'], ['Q', 'Obsidiana'], ['G / 4', 'Piñata'], ['Tab', 'Marcador'], ['F', 'Pantalla completa']];
-export const TOUCH_CONTROLS: readonly [string, string][] = [['Palanca', 'Moverte; hasta el borde y más allá, correr'], ['Arrastrar', 'Apuntar, también desde Disparar'], ['Mira', 'Un toque la abre, otro la cierra'], ['Agachar', 'Un toque te agacha, otro te levanta; corriendo, barrerte'], ['Piñata', 'La toma; Disparar la lanza'], ['Armas', 'Toca una para cambiar']];
+export const TOUCH_CONTROLS: readonly [string, string][] = [['Palanca izquierda', 'Moverte; a los lados también gira la vista; más allá del borde, correr'], ['Palanca derecha', 'Mirar y apuntar'], ['Arrastrar', 'También apunta, incluso desde Disparar'], ['Mira', 'Un toque la abre, otro la cierra'], ['Agachar', 'Un toque te agacha, otro te levanta; corriendo, barrerte'], ['Piñata', 'La toma; Disparar la lanza'], ['Armas', 'Toca una para cambiar']];
 export const Controls = () => <dl className="controls">{(isTouch() ? TOUCH_CONTROLS : CONTROLS).map(([k, v]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{v}</dd></div>)}</dl>;

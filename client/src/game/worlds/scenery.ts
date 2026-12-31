@@ -1,6 +1,7 @@
 import { Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, Vector3, type BufferGeometry, type Material } from 'three';
 import type { ArenaMap } from '@asalto/shared';
 import { FACETED, GENERATORS, boulder, buildingWindows, type Detail, type Generator } from './generators';
+import { Jungle } from './jungle';
 import type { Look } from './looks';
 import { seededRandom } from './noise';
 import { planet } from './planet';
@@ -14,7 +15,7 @@ export class Scenery {
   readonly group = new Group();
   private readonly moving: ((t: number) => void)[] = [];
 
-  constructor(map: ArenaMap, look: Look, sun: Vector3, detail: Detail) {
+  constructor(map: ArenaMap, look: Look, sun: Vector3, detail: Detail, plants: Detail) {
     const seed = [...map.id].reduce((n, c) => n * 31 + c.charCodeAt(0), 7) % 100000; const rand = seededRandom(seed);
     /** A place outside the walls: along them at random, `out` metres away. Turned, its front looks at the arena. */
     const around = (out: number): { x: number; z: number; turn: number } => {
@@ -32,10 +33,9 @@ export class Scenery {
         const mine = spots.filter((_, k) => k % variants === v); const grow = GENERATORS[l.shape] as Generator<unknown>; const from = seed + i * 100 + v;
         this.many(grow(from, detail, l.options ?? {}), material, mine);
         if (l.shape === 'building') this.many(buildingWindows(from, l.options ?? {}), new MeshStandardMaterial({ color: 0xffb45e, emissive: 0xffb45e, emissiveIntensity: 1.1 }), mine);
-        if (l.shape === 'trunk') this.crowns(mine, v, seed, detail);
       }
     });
-    this.trees(map, seed, detail);
+    if (map.id === 'selva') { this.jungle = new Jungle(map, plants); this.group.add(this.jungle.group); } else this.trees(map, seed, detail);
     if (map.id === 'playa') this.shore(map, around);
     if (map.id === 'fabrica') this.hall(map);
     if (map.id === 'espacio') {
@@ -48,12 +48,6 @@ export class Scenery {
 
   private many(g: BufferGeometry, m: Material, at: readonly Matrix4[]): void { if (!at.length) { g.dispose(); return; } const mesh = new InstancedMesh(g, m, at.length); at.forEach((x, k) => mesh.setMatrixAt(k, x)); mesh.frustumCulled = false; this.group.add(mesh); }
   private readonly leaves = smooth(0x4c8236);
-  /** Leaves at the top of the trees outside. */
-  private crowns(trunks: readonly Matrix4[], v: number, seed: number, detail: Detail): void {
-    const at: Matrix4[] = []; const p = new Vector3(); const q = new Quaternion(); const s = new Vector3(); const rand = seededRandom(seed + v * 17 + 1);
-    for (const m of trunks) { m.decompose(p, q, s); for (let k = 0; k < 4; k++) { const a = k * 1.7 + rand(); const r = k ? s.y * 0.17 : 0; const n = s.y * (0.17 + rand() * 0.09); at.push(new Matrix4().compose(new Vector3(p.x + Math.cos(a) * r, s.y * (0.86 + rand() * 0.16), p.z + Math.sin(a) * r), q, new Vector3(n, n * 0.75, n))); } }
-    this.many(boulder(seed + v, detail ? 1 : 0, { rough: 0.9, cuts: 0, flat: 0.85 }), this.leaves, at);
-  }
   /** The tall trunks inside get their leaves, well above the players. */
   private trees(map: ArenaMap, seed: number, detail: Detail): void {
     const tall = map.blocks.filter((b) => b.finish === 'bark' && b.h > 4); if (!tall.length) return;
@@ -91,5 +85,7 @@ export class Scenery {
     this.many(boulder(9, 1, { rough: 0.5, cuts: 4, craters: 5 }), smooth(0x8a8290), rocks);
   }
 
+  private jungle: Jungle | null = null;
+  dispose(): void { this.jungle?.dispose(); }
   update(t: number): void { for (const f of this.moving) f(t); }
 }

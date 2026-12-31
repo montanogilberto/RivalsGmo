@@ -5,6 +5,11 @@ import { Store } from '../utils/store';
 const KEYS: Readonly<Record<string, string>> = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'jump', ShiftLeft: 'sprint', ShiftRight: 'sprint', /* not Ctrl: Ctrl+W closes the tab */ KeyC: 'crouch', KeyR: 'reload', Tab: 'board' };
 /** Radians per pixel a finger drags. */
 const TOUCH_SPEED = 0.0065;
+/** Radians per second with the look stick pushed to its rim. */
+const STICK_YAW = 2.8;
+const STICK_PITCH = 1.5;
+/** Radians per second the view turns by itself while the move stick points to one side, so one thumb is enough to get around. */
+const FOLLOW_SPEED = 1.1;
 /** Keyboard, mouse and touch. Something pressed and released between two ticks still counts once. */
 export class Input {
   yaw = 0; pitch = 0;
@@ -14,7 +19,7 @@ export class Input {
   /** Touch buttons that stay on until they are tapped again. */
   readonly aiming = new Store(false); readonly crouching = new Store(false);
   readonly touch = isTouch();
-  private stick = { forward: 0, side: 0, hard: false }; private readonly fingers = new Map<number, { x: number; y: number }>();
+  private stick = { forward: 0, side: 0, hard: false }; private gaze = { x: 0, y: 0 }; private readonly fingers = new Map<number, { x: number; y: number }>();
   /** How much the sights slow the mouse down. */
   zoom = 1;
   private readonly held = new Set<string>(); private readonly pressed = new Set<string>(); private slot = -1; private readonly canvas: HTMLElement; private readonly off = new AbortController();
@@ -46,6 +51,16 @@ export class Input {
   drag(dx: number, dy: number): void { if (this.locked.get()) this.look(dx, dy, TOUCH_SPEED); }
   /** The stick, -1..1 on each axis. Pushing it hard runs. */
   steer(side: number, forward: number, hard: boolean): void { this.stick = { forward, side, hard }; }
+  /** The look stick, -1..1 on each axis, down positive. */
+  lookAround(x: number, y: number): void { this.gaze = { x, y }; }
+  /** Call every frame the player has control: turns the view with the look stick or, as in Super GMO, gently along with the move stick. */
+  glide(dt: number): void {
+    if (!this.locked.get()) return; const { gaze: { x, y }, stick: { side } } = this;
+    // Squared: small pushes aim finely.
+    if (x !== 0 || y !== 0) { const push = Math.hypot(x, y) * dt; this.look(x * push * STICK_YAW, y * push * STICK_PITCH, 1); }
+    // Never against the player's own aim.
+    else if (side !== 0 && !this.held.has('fire') && !this.aiming.get() && this.fingers.size === 0) this.look(side * dt, 0, FOLLOW_SPEED);
+  }
   toggleAim(): void { this.aiming.set(!this.aiming.get()); }
   toggleCrouch(): void { this.crouching.set(!this.crouching.get()); }
   /** Back on their feet, for a new round. */
@@ -54,7 +69,7 @@ export class Input {
   press(k: string): void { if (!k) return; if (k === 'jump') this.crouching.set(false); this.held.add(k); this.pressed.add(k); }
   let(k: string): void { this.held.delete(k); }
   choose(slot: number): void { this.slot = slot; this.aiming.set(false); }
-  release(): void { this.held.clear(); this.pressed.clear(); this.board.set(false); this.fingers.clear(); this.steer(0, 0, false); this.stand(); }
+  release(): void { this.held.clear(); this.pressed.clear(); this.board.set(false); this.fingers.clear(); this.steer(0, 0, false); this.lookAround(0, 0); this.stand(); }
   lock(): void { if (this.touch) { this.locked.set(true); return; } try { void (this.canvas.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => undefined); } catch { /* not allowed right now: the next click will */ } }
   /** Lets go of the mouse or, on a phone, opens the pause panel. */
   pause(): void { this.release(); if (this.captured) document.exitPointerLock(); else this.locked.set(false); }

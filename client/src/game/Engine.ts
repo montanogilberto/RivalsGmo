@@ -128,7 +128,7 @@ export class Engine {
     // Part of the climb of the muzzle comes back on its own.
     const back = this.climb * ease(7); this.climb -= back; this.input.pitch -= back; const zoom = 1 + (w.zoom - 1) * this.sights; this.input.zoom = zoom; const scope = w.id === 'tecolote' && this.sights > 0.85; let watching: string | null = null;
     if (alive) {
-      const p = this.predictor.sample(this.pending / TICK_MS, dt); this.eye += (eyeOf(body) - this.eye) * ease(18); camera.position.set(p.x, p.y + this.eye, p.z); const j = this.shake * 0.02; camera.rotation.set(this.input.pitch + (Math.random() - 0.5) * j, this.input.yaw + (Math.random() - 0.5) * j, body.slide > 0 ? 0.045 : 0);
+      this.input.glide(dt); const p = this.predictor.sample(this.pending / TICK_MS, dt); this.eye += (eyeOf(body) - this.eye) * ease(18); camera.position.set(p.x, p.y + this.eye, p.z); const j = this.shake * 0.02; camera.rotation.set(this.input.pitch + (Math.random() - 0.5) * j, this.input.yaw + (Math.random() - 0.5) * j, body.slide > 0 ? 0.045 : 0);
     } else if (me) {
       // Out of the round: over the shoulder of a teammate, or of whoever did it.
       const mate = [...this.models].find(([id, m]) => m.team === me.team && s.fighters.get(id)?.alive) ?? [...this.models].find(([id]) => id === this.dying?.by) ?? [...this.models].find(([id]) => s.fighters.get(id)?.alive); const pose = mate && this.tracks.get(mate[0])?.sample(at);

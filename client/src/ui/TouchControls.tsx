@@ -3,7 +3,7 @@ import type { Input } from '../game/Input';
 import { useStore } from '../utils/store';
 import { Stick } from './Stick';
 
-/** Virtual stick and buttons; each finger is tracked separately. Dragging anywhere else turns the view (see `Input`). */
+/** Virtual sticks, to move and to look, and buttons; each finger is tracked separately. Dragging anywhere else also turns the view (see `Input`). */
 export function TouchControls({ input, throws }: { input: Input; throws: number }) {
   const aiming = useStore(input.aiming); const crouching = useStore(input.crouching);
   // The buttons vanish under the fingers when the player falls: nothing may stay pressed.
@@ -17,7 +17,8 @@ export function TouchControls({ input, throws }: { input: Input; throws: number 
   };
   const fire = hold('fire');
   return <div className="touch">
-    <Stick radius={52} onMove={(x, y, hard) => input.steer(x, -y, hard)} />
+    <Stick className="stick" radius={52} onMove={(x, y, hard) => input.steer(x, -y, hard)} />
+    <Stick className="look" radius={42} onMove={(x, y) => input.lookAround(x, y)} />
     <div className="pads">
       <button className="pad pad-pinata" disabled={!throws} {...tap(() => input.choose(3))}>Piñata</button>
       <button className="pad pad-reload" {...hold('reload')}>Recargar</button>
