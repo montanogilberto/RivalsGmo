@@ -53,7 +53,9 @@ export class Bot {
       }
       out.aim = near > 14 && me.slot < 2;
       if (near < 2 && me.slot !== 2) out.slot = 2;
-      else if (me.slot === 0 && me.ammo0 === 0) out.slot = 1;
+      // The secondary spares a reload in the open, but only while it has rounds: an empty one goes back to the primary, which reloads.
+      else if (me.slot === 0 && me.ammo0 === 0 && me.ammo1 + me.spare1 > 0) out.slot = 1;
+      else if (me.slot === 1 && me.ammo1 + me.spare1 === 0 && me.ammo0 + me.spare0 > 0) out.slot = 0;
       else if (me.slot >= 2 && near > 3) out.slot = 0;
       else if (me.throws > 0 && near > 7 && near < 18 && Math.random() < this.skill.throws) { out.slot = 3; }
       if (me.slot === 3) { out.fire = !me.trigger; out.slot = -1; }
