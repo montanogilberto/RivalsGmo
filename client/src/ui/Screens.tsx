@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { MAPS, TEAMS, allowsBots, type MapId } from '@asalto/shared';
-import { audio } from '../game/Audio';
 import type { Engine } from '../game/Engine';
 import { session, type FighterView, type View } from '../net/Session';
 import { canShare, copyText, inviteLink, inviteMessage, isLocal, reachable, shareInvite, smsUrl, whatsappUrl } from '../utils/invite';
@@ -48,7 +47,7 @@ export function LoadoutScreen({ view, engine }: { view: View; engine: Engine }) 
   const { ready } = view.me;
   return <div className="cover loadout"><header><div><p className="note">{MAPS[view.map as MapId].name} · {view.size} vs {view.size}</p><h2>Elige tu equipo</h2></div><b className="clock" aria-label="Segundos para empezar">{view.seconds}</b></header>
     <LoadoutPicker disabled={ready} onChange={(l) => session.send('loadout', l)} />
-    <footer><Leave /><Button className="primary" busy={ready} onClick={() => { audio.start(); session.send('loadout', settings.get().loadout); session.send('ready'); engine.input.lock(); }}>{ready ? 'Esperando a los demás' : 'Listo'}</Button></footer></div>;
+    <footer><Leave /><Button className="primary" busy={ready} onClick={() => { session.send('loadout', settings.get().loadout); session.send('ready'); engine.input.lock(); }}>{ready ? 'Esperando a los demás' : 'Listo'}</Button></footer></div>;
 }
 
 export function Board({ view }: { view: View }) {

@@ -9,13 +9,14 @@ export interface Place { distance: number; pan: number }
 /** All sound is computed here: recordings of noise for the shots (from Super GMO) and wooden marimba bars for everything else. */
 class Audio {
   private ctx: AudioContext | null = null; private out: GainNode | null = null; private readonly takes = new Map<Blast, AudioBuffer[]>(); private noise: AudioBuffer | null = null;
-  /** Browsers allow sound only after a click: call it from one. */
-  start(): void {
-    if (this.ctx) { void this.ctx.resume(); return; }
+  /** Browsers allow sound only after a touch, click or key, and may pause it when the app is left: any of them, on any screen, starts it or brings it back. */
+  listen(): void { for (const e of ['pointerdown', 'pointerup', 'click', 'keydown'] as const) window.addEventListener(e, this.start, { capture: true, passive: true }); }
+  private readonly start = (): void => {
+    if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume().catch(() => { /* not allowed yet: the next gesture tries again */ }); return; }
     const ctx = this.ctx = new AudioContext(); const squeeze = ctx.createDynamicsCompressor(); this.out = ctx.createGain(); this.out.connect(squeeze).connect(ctx.destination); const level = () => { this.out!.gain.value = settings.get().volume; }; level(); settings.subscribe(level);
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 0.3, ctx.sampleRate); const d = this.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     let i = 0; const next = () => { const name = TAKES[i++]; if (!name) return; const data = renderBlast(name, ctx.sampleRate); const b = ctx.createBuffer(1, data.length, ctx.sampleRate); b.copyToChannel(data, 0); this.takes.set(name, [...(this.takes.get(name) ?? []), b]); setTimeout(next, 10); }; next();
-  }
+  };
   private play(buffer: AudioBuffer | null | undefined, vol: number, rate: number, at?: Place, low?: number, seconds?: number): void {
     const { ctx, out } = this; if (!ctx || !out || !buffer) return; const s = ctx.createBufferSource(); s.buffer = buffer; s.playbackRate.value = rate * (0.97 + Math.random() * 0.06); const g = ctx.createGain(); g.gain.value = vol * (at ? 1 / (1 + (at.distance / 9) ** 1.3) : 1); let node: AudioNode = s;
     const cut = low ?? (at ? Math.max(900, 16000 / (1 + at.distance / 8)) : 0); if (cut) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cut; node = node.connect(f); } if (at) { const p = ctx.createStereoPanner(); p.pan.value = at.pan * 0.8; node = node.connect(p); }

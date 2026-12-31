@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react';
 import { BOT_SIZES, GAME_NAME, MAPS, MAP_IDS, PUBLIC_SIZE, TEAM_SIZES, allowsBots, type BotLevel, type JoinKind, type MapId, type TeamSize } from '@asalto/shared';
-import { audio } from '../game/Audio';
 import { session } from '../net/Session';
 import { isTouch } from '../utils/device';
 import { forget, renew, rooms } from '../utils/rooms';
@@ -43,7 +42,7 @@ function PlayForm() {
   const entering = way === 'private' && hasCode; const sizes = way === 'private' ? TEAM_SIZES : BOT_SIZES; const size = sizes.includes(picked) ? picked : BOT_SIZES[0]!; const bots = allowsBots(size); const custom = way !== 'quick' && !entering;
   const submit = (e: FormEvent) => {
     e.preventDefault(); if (busy || (entering && code.length !== 6)) return;
-    audio.start(); setDoing('');
+    setDoing('');
     const me = { name: name.trim() || 'Jugador', character, ...loadout };
     if (entering) { void session.visit(code, me); return; }
     if (way === 'private') { void session.enter({ code: own.code, size }, { ...me, ...(bots ? { level } : {}), ...(map ? { map } : {}) }); return; }
@@ -51,8 +50,8 @@ function PlayForm() {
     void session.join({ kind: way, size: way === 'quick' ? PUBLIC_SIZE : size, ...(custom ? { ...(bots ? { level } : {}), ...(map ? { map } : {}) } : {}), ...me });
   };
   /** One tap: a private room with room for bots, which opens on its invitation. */
-  const invite = () => { audio.start(); setDoing('invite'); void session.invite({ name: name.trim() || 'Jugador', character, ...loadout }); };
-  const goBack = () => { if (!last) return; audio.start(); setDoing('back'); void session.enter(last, { name: name.trim() || 'Jugador', character, ...loadout }); };
+  const invite = () => { setDoing('invite'); void session.invite({ name: name.trim() || 'Jugador', character, ...loadout }); };
+  const goBack = () => { if (!last) return; setDoing('back'); void session.enter(last, { name: name.trim() || 'Jugador', character, ...loadout }); };
   // The last name and character are remembered: a quick game is one tap, so its button goes before the choices.
   const submitButton = <Button type="submit" className={`primary ${way === 'quick' ? 'huge' : ''}`} busy={busy && !doing} disabled={busy || (entering && code.length !== 6)}>{way === 'quick' ? 'Jugar' : way === 'bots' ? 'Empezar práctica' : entering ? 'Entrar a la sala' : 'Crear sala'}</Button>;
   return (
