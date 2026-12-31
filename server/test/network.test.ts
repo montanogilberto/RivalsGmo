@@ -1,0 +1,62 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { Client, type Room } from '@colyseus/sdk';
+import type { Server } from '@colyseus/core';
+import { IDLE, encodeInput, type DuelState } from '@asalto/shared';
+import { createApp } from '../src/app.ts';
+
+const PORT = 28570; let server: Server;
+type R = Room<unknown, DuelState>;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function until(ok: () => boolean, ms = 8000) { const t = Date.now(); while (!ok()) { if (Date.now() - t > ms) throw new Error('timeout'); await sleep(20); } }
+const client = () => new Client(`http://localhost:${PORT}`);
+const quiet = (r: unknown) => { (r as R).onMessage('*', () => undefined); return r as R; };
+const quick = async (name: string, size = 3) => quiet(await client().joinOrCreate('duel', { kind: 'quick', size, name }));
+
+beforeAll(async () => { server = createApp({ joinsPerMinute: 40 }); await server.listen(PORT); });
+afterAll(async () => { await server.gracefullyShutdown(false); });
+
+describe('rooms over the network', () => {
+  it('a public game starts at once with bots, and whoever arrives replaces one', async () => {
+    const a = await quick('Ana <b>', 3); await until(() => a.state.phase === 'loadout'); expect(a.state.fighters.size).toBe(6);
+    const b = await quick('Beto', 3); expect(b.roomId).toBe(a.roomId); await until(() => !!b.state.fighters?.get(b.sessionId) && a.state.fighters.has(b.sessionId));
+    expect(a.state.fighters.size).toBe(6); expect([...a.state.fighters.values()].filter((f) => !f.bot).map((f) => [f.name, f.team])).toEqual([['Ana b', 0], ['Beto', 1]]);
+    a.send('ready'); b.send('ready'); await until(() => b.state.phase === 'active', 9000);
+    let seq = 0; const t = setInterval(() => a.send('in', encodeInput({ ...IDLE, seq: ++seq, forward: 0, side: 1, yaw: -Math.PI / 2, pitch: 0, seen: a.state.tick })), 33);
+    const z = b.state.fighters.get(a.sessionId)!.z; await sleep(700); clearInterval(t); await sleep(200);
+    expect(b.state.fighters.get(a.sessionId)!.z - z).toBeGreaterThan(1);
+    expect(a.state.fighters.get(a.sessionId)!.z).toBe(b.state.fighters.get(a.sessionId)!.z);
+    await b.leave(); await until(() => a.state.fighters.get(b.sessionId)!.bot); await a.leave();
+  });
+  it('different sizes never mix', async () => { const [a, b] = [await quick('A', 4), await quick('B', 3)]; expect(a.roomId).not.toBe(b.roomId); await Promise.all([a.leave(), b.leave()]); });
+  it('never plays with bots below five people', async () => {
+    const a = quiet(await client().create('duel', { kind: 'bots', size: 1, name: 'A' })); await until(() => a.state.phase === 'loadout'); expect(a.state.fighters.size).toBe(6); await a.leave();
+    const h = quiet(await client().create('duel', { kind: 'private', size: 1, name: 'H' })); await until(() => !!h.state.code);
+    h.send('start'); await sleep(200); expect(h.state.phase).toBe('waiting');
+    const g = quiet(await client().joinById(h.state.code, { name: 'G' })); h.send('start'); await until(() => h.state.phase === 'loadout'); expect([...h.state.fighters.values()].some((f) => f.bot)).toBe(false);
+    await Promise.all([h.leave(), g.leave()]);
+  });
+  it('counts the people connected, in the menu and in a match', async () => {
+    const count = async (id = '') => (await (await fetch(`http://localhost:${PORT}/online?id=${id}`)).json() as { people: number }).people;
+    const before = await count(); expect(await count('abcdef0123')).toBe(before + 1); expect(await count('abcdef0123')).toBe(before + 1); expect(await count('<bad>')).toBe(before + 1);
+    const a = await quick('A'); expect(await count()).toBe(before + 2); await a.leave(); await sleep(200); expect(await count()).toBe(before + 1);
+  });
+  it('a private room opens with its code only, and its host starts it', async () => {
+    const h = quiet(await client().create('duel', { kind: 'private', size: 3, name: 'H' })); await until(() => !!h.state.code);
+    expect(h.state.code).toMatch(/^[A-Z2-9]{6}$/);
+    const g = quiet(await client().joinById(h.state.code, { name: 'G' })); const q = await quick('Q'); expect(q.roomId).not.toBe(h.roomId);
+    g.send('start'); await sleep(200); expect(h.state.phase).toBe('waiting');
+    h.send('start'); await until(() => g.state.phase === 'loadout'); expect(g.state.fighters.size).toBe(6);
+    const late = quiet(await client().joinById(h.state.code, { name: 'late' })); await until(() => h.state.fighters.has(late.sessionId)); expect(h.state.fighters.size).toBe(6);
+    await Promise.all([h.leave(), g.leave(), q.leave(), late.leave()]);
+  });
+  it('gets the seat back after a cut', async () => {
+    const a = quiet(await client().create('duel', { kind: 'bots', size: 1, name: 'A' })); await until(() => a.state.phase === 'loadout');
+    const token = a.reconnectionToken; a.reconnection.enabled = false; a.connection.close(4010); await sleep(300);
+    const back = quiet(await client().reconnect(token)); await until(() => back.state?.fighters?.get(a.sessionId)?.connected === true);
+    expect(back.sessionId).toBe(a.sessionId); await back.leave();
+  });
+  it('limits how often one address can try codes', async () => {
+    const codes = await Promise.all(Array.from({ length: 60 }, () => fetch(`http://localhost:${PORT}/matchmake/joinById/ZZZZZZ`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).then((r) => r.status)));
+    expect(codes.filter((c) => c === 429).length).toBeGreaterThan(10);
+  });
+});

@@ -1,0 +1,157 @@
+{
+  "module": "gameMatch",
+  "description": "One row per match of the game Quinto Asalto (repo RivalsGmo): size, result, connection health and server performance. WHY: the four observability tables hold events and errors, but they have no typed columns to answer 'how many matches finish', 'how many players get disconnected' or 'does the server keep its 33 ms tick'. Errors of the game keep going to applicationLogs; this table does not repeat them. Platform table: it belongs to the game, not to a company. It never holds personal data.",
+  "fields": [
+    {
+      "name": "matchKey",
+      "type": "string",
+      "required": true,
+      "description": "GUID the game server creates per match. UNIQUE: it makes both actions idempotent.",
+      "max_length": 36
+    },
+    {
+      "name": "status",
+      "type": "string",
+      "required": true,
+      "description": "started | finished | abandoned. A row still 'started' after 60 minutes means the server died mid-match.",
+      "max_length": 20
+    },
+    {
+      "name": "entryMode",
+      "type": "string",
+      "required": true,
+      "description": "quick | private | bots.",
+      "max_length": 20
+    },
+    {
+      "name": "mapCode",
+      "type": "string",
+      "required": true,
+      "description": "Map id in shared/src/maps.ts: astillero | cantera.",
+      "max_length": 30
+    },
+    {
+      "name": "teamSize",
+      "type": "integer",
+      "required": true,
+      "description": "Players per team, 1 to 5."
+    },
+    {
+      "name": "humanCount",
+      "type": "integer",
+      "required": true,
+      "description": "People in the match when it started."
+    },
+    {
+      "name": "botCount",
+      "type": "integer",
+      "required": true,
+      "description": "Bots in the match when it started."
+    },
+    {
+      "name": "startedAt",
+      "type": "datetime",
+      "required": true,
+      "description": "UTC, set by the SP."
+    },
+    {
+      "name": "endedAt",
+      "type": "datetime",
+      "required": false,
+      "description": "UTC, set by the SP when the match ends."
+    },
+    {
+      "name": "roundsPlayed",
+      "type": "integer",
+      "required": false,
+      "description": "Rounds played, 0 to 15."
+    },
+    {
+      "name": "scoreJade",
+      "type": "integer",
+      "required": false,
+      "description": "Rounds won by team Jade."
+    },
+    {
+      "name": "scoreCempasuchil",
+      "type": "integer",
+      "required": false,
+      "description": "Rounds won by team Cempasuchil."
+    },
+    {
+      "name": "dropCount",
+      "type": "integer",
+      "required": false,
+      "description": "Connections lost during the match."
+    },
+    {
+      "name": "reconnectCount",
+      "type": "integer",
+      "required": false,
+      "description": "Lost connections that came back within the 20 s limit."
+    },
+    {
+      "name": "averageTickMs",
+      "type": "decimal",
+      "required": false,
+      "description": "Average cost of one simulation tick in ms, decimal(9,3)."
+    },
+    {
+      "name": "slowestTickMs",
+      "type": "decimal",
+      "required": false,
+      "description": "Slowest tick in ms, decimal(9,3). The budget is 33."
+    },
+    {
+      "name": "lateTickCount",
+      "type": "integer",
+      "required": false,
+      "description": "Ticks that cost more than 33 ms."
+    },
+    {
+      "name": "serverVersion",
+      "type": "string",
+      "required": false,
+      "description": "Version of the game server.",
+      "max_length": 50
+    }
+  ],
+  "relationships": [],
+  "roles_allowed": [
+    "Admin"
+  ],
+  "has_list_view": false,
+  "has_detail_view": false,
+  "backend": {
+    "endpoints": [
+      {
+        "path": "/gameMatches",
+        "method": "POST",
+        "actions": [
+          "started",
+          "finished",
+          "abandoned"
+        ],
+        "description": "Called only by the game server, never by the browser. Guard: Depends(require_worker_key). 'started' inserts, 'finished' and 'abandoned' complete the row of that matchKey. A failure here must never stop or delay a match: the game server sends it in the background with a short timeout."
+      }
+    ]
+  },
+  "database": {
+    "tables": [
+      "gameMatches"
+    ],
+    "storedProcedures": [
+      "sp_gameMatches"
+    ],
+    "hints": [
+      "Do NOT run the factory against the shared database, not even with FACTORY_SQL_MODE=validate (DEV/QA use the production DB). Validate the SQL in a local SQL Server (Docker). The script is run by hand, once approved; safe to re-run, with its rollback next to it.",
+      "PLATFORM table: NO companyId. If the generator adds it, remove it.",
+      "Do NOT recreate or alter workflowLogs, auditLogs, applicationLogs or integrationLogs.",
+      "No player name, IP, device, room code or session id: only counts.",
+      "CHECK status IN ('started','finished','abandoned'); CHECK entryMode IN ('quick','private','bots'); CHECK teamSize BETWEEN 1 AND 5.",
+      "UNIQUE index on matchKey; index on startedAt.",
+      "'started' repeated with the same matchKey returns the existing row. 'finished' and 'abandoned' only change a row in 'started', under UPDLOCK, HOLDLOCK; repeated, they change nothing and return the row.",
+      "startedAt and endedAt come from SYSUTCDATETIME(), never from the caller."
+    ]
+  }
+}
