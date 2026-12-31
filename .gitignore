@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
+
+
+# Copia local de referencia de Super GMO; no se publica
+/base/
