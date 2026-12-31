@@ -7,13 +7,13 @@ export const SERVER = (import.meta.env.VITE_GAME_SERVER_URL as string | undefine
 const TOKEN = 'asalto.reconnect';
 type GameRoom = Room<unknown, DuelState>;
 
-export interface FighterView { id: string; name: string; team: number; bot: boolean; host: boolean; connected: boolean; ready: boolean; alive: boolean; hp: number; kills: number; deaths: number; assists: number; damage: number }
+export interface FighterView { id: string; name: string; avatar: string; character: string; team: number; bot: boolean; host: boolean; connected: boolean; ready: boolean; alive: boolean; hp: number; kills: number; deaths: number; assists: number; damage: number }
 export interface View { phase: Phase; map: string; size: number; code: string; round: number; score: [number, number]; winner: number; seconds: number; me: FighterView; fighters: FighterView[] }
 export type Status = 'off' | 'joining' | 'on' | 'reconnecting';
 
 /** Only what the interface draws, so React works when something visible changes and not thirty times a second. */
 function toView(s: DuelState, id: string): View | null {
-  const fighters = ([...s.fighters.entries()] as [string, DuelState['fighters'] extends { get(k: string): infer F } ? NonNullable<F> : never][]).map(([key, f]) => ({ id: key, name: f.name, team: f.team, bot: f.bot, host: f.host, connected: f.connected, ready: f.ready, alive: f.alive, hp: f.hp, kills: f.kills, deaths: f.deaths, assists: f.assists, damage: f.damage }));
+  const fighters = ([...s.fighters.entries()] as [string, DuelState['fighters'] extends { get(k: string): infer F } ? NonNullable<F> : never][]).map(([key, f]) => ({ id: key, name: f.name, avatar: f.avatar, character: f.character, team: f.team, bot: f.bot, host: f.host, connected: f.connected, ready: f.ready, alive: f.alive, hp: f.hp, kills: f.kills, deaths: f.deaths, assists: f.assists, damage: f.damage }));
   const me = fighters.find((f) => f.id === id);
   if (!me) return null;
   return { phase: s.phase as Phase, map: s.map, size: s.size, code: s.code, round: s.round, score: [s.score0, s.score1], winner: s.winner, seconds: s.until ? Math.max(0, Math.ceil((s.until - s.tick) / TICK_RATE)) : 0, me, fighters };
@@ -79,6 +79,7 @@ class Session {
   }
   send(type: 'ready' | 'start'): void;
   send(type: 'loadout', value: Loadout): void;
+  send(type: 'character', value: string): void;
   send(type: string, value: unknown = null): void { this.room?.send(type, value); }
   input(i: PlayerInput): void { if (this.room && this.status.get() === 'on' && this.room.connection.isOpen) this.room.send('in', encodeInput(i)); }
   async leave(): Promise<void> { const room = this.room; if (!room) return; this.clear(); await Promise.race([room.leave(), new Promise((r) => setTimeout(r, 1500))]); }

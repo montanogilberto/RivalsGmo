@@ -23,12 +23,21 @@ export const MATCH = {
 } as const;
 
 export const MAX_HP = 100;
+/** What gives health back, as in Super GMO: the kit and the sphere. It comes back a while after someone takes it. */
+export const KITS = {
+  medkit: { name: 'Botiquín', heals: 40 },
+  sphere: { name: 'Esfera de sanación', heals: 25 },
+} as const;
+export type KitKind = keyof typeof KITS;
+export const KIT = { reach: 1.1, height: 1.2, respawnTicks: ticks(20) } as const;
 export const TEAM_SIZES = [1, 2, 3, 4, 5] as const;
 export type TeamSize = (typeof TEAM_SIZES)[number];
 /** A game that uses bots never has fewer fighters than this, people and bots together. */
 export const MIN_WITH_BOTS = 5;
 export const allowsBots = (size: number): boolean => size * 2 >= MIN_WITH_BOTS;
 export const BOT_SIZES: readonly TeamSize[] = TEAM_SIZES.filter(allowsBots);
+/** The public game has one size, so that everybody who presses Play meets in the same one: from 1 person to every seat. */
+export const PUBLIC_SIZE: TeamSize = 5;
 export const isTeamSize = (v: unknown): v is TeamSize => TEAM_SIZES.includes(v as TeamSize);
 
 export const LEVELS = ['facil', 'normal', 'dificil'] as const;

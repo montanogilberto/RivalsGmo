@@ -1,5 +1,5 @@
 import { Room, ServerError, type Client } from '@colyseus/core';
-import { DuelState, BOT_SIZES, MAP_IDS, TICK_RATE, allowsBots, isBotLevel, isMapId, isTeamSize, type Fx, type JoinOptions } from '@asalto/shared';
+import { DuelState, BOT_SIZES, MAP_IDS, PUBLIC_SIZE, TICK_RATE, allowsBots, characterOf, isBotLevel, isMapId, isTeamSize, type Fx, type JoinOptions } from '@asalto/shared';
 import { Match } from './Match.ts';
 
 const TICK_MS = 1000 / TICK_RATE;
@@ -35,7 +35,7 @@ export class DuelRoom extends Room<{ state: DuelState }> {
     DuelRoom.open++; this.counted = true;
     this.kind = options.kind === 'private' || options.kind === 'bots' ? options.kind : 'quick';
     const asked = isTeamSize(options.size) ? options.size : 1;
-    const size = this.kind === 'private' || allowsBots(asked) ? asked : BOT_SIZES[0]!;
+    const size = this.kind === 'quick' ? PUBLIC_SIZE : this.kind === 'private' || allowsBots(asked) ? asked : BOT_SIZES[0]!;
     this.state.size = size;
     this.maxClients = this.kind === 'bots' ? 1 : size * 2;
     if (this.kind === 'private') { this.roomId = Array.from({ length: 6 }, () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)]).join(''); this.state.code = this.roomId; }
@@ -45,6 +45,7 @@ export class DuelRoom extends Room<{ state: DuelState }> {
 
     this.onMessage('in', (client, raw) => this.match.push(client.sessionId, raw));
     this.onMessage('loadout', (client, raw) => this.match.wish(client.sessionId, raw));
+    this.onMessage('character', (client, raw: unknown) => { const f = this.state.fighters.get(client.sessionId); if (f && this.state.phase === 'waiting') f.character = characterOf(raw); });
     this.onMessage('ready', (client) => this.match.ready(client.sessionId));
     this.onMessage('start', (client) => { if (this.state.fighters.get(client.sessionId)?.host && this.state.phase === 'waiting' && (allowsBots(size) || this.match.full)) this.match.begin(); });
     this.onMessage('*', () => { /* unknown messages are ignored */ });
@@ -77,7 +78,7 @@ export class DuelRoom extends Room<{ state: DuelState }> {
     const { phase } = this.state; const name = cleanName(options.name);
     const f = phase === 'results' ? null : phase !== 'waiting' ? this.match.replaceBot(client.sessionId, name, options) : this.match.full ? null : this.match.add(client.sessionId, name, options);
     if (!f) throw new ServerError(4409, 'ROOM_FULL');
-    f.host = this.match.humans === 1; DuelRoom.people++;
+    f.character = characterOf(options.character); f.host = this.match.humans === 1; DuelRoom.people++;
     // Only a private room waits for its people; anywhere else bots start at once and give up their places as people come in.
     if (phase === 'waiting' && this.kind !== 'private') this.match.begin();
   }

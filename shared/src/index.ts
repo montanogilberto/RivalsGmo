@@ -1,3 +1,5 @@
+export * from './avatars.ts';
+export * from './characters.ts';
 export * from './config.ts';
 export * from './geometry.ts';
 export * from './maps.ts';

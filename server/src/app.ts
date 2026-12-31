@@ -30,7 +30,7 @@ export function createApp({ clientDir, trustProxy = 0, latencyMs = 0, joinsPerMi
       }
     },
   });
-  server.define('duel', DuelRoom).filterBy(['kind', 'size']);
+  server.define('duel', DuelRoom).filterBy(['kind']);
   if (latencyMs > 0) server.simulateLatency(latencyMs);
   return server;
 }

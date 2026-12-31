@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BODY, DuelState, IDLE, MAPS, MAP_IDS, MATCH, MOVE, WEAPONS, copyBody, decodeInput, encodeInput, equip, eyes, fits, newBody, rayWorld, stepMovement, stepWeapon,
+  BODY, DuelState, IDLE, KIT, KITS, MAPS, MAP_IDS, MATCH, MOVE, WEAPONS, copyBody, decodeInput, encodeInput, equip, eyes, fits, newBody, rayWorld, stepMovement, stepWeapon,
   type Body, type Fighter, type Fx, type InputWire, type PlayerInput,
 } from '@asalto/shared';
 import { Match } from '../src/Match.ts';
@@ -109,6 +109,26 @@ describe('combat', () => {
   });
 });
 
+describe('kits', () => {
+  const at = (kind: string) => { const i = MAPS.astillero.kits.findIndex((k) => k.kind === kind); const { x, z } = MAPS.astillero.kits[i]!; return { i, x, z }; };
+  it('give life back, never above the maximum, and return after a while', () => {
+    const { m, state, a, fx } = duel(); const { i, x, z } = at('medkit'); const full = state.kits; const there = () => (state.kits & (1 << i)) !== 0;
+    Object.assign(a, { x, z, hp: 30 }); m.step(); expect(a.hp).toBe(30 + KITS.medkit.heals); expect(there()).toBe(false);
+    expect(fx.filter((f) => f.e === 'heal')).toEqual([{ e: 'heal', by: 'a', kit: i, amount: KITS.medkit.heals }]);
+    m.step(); expect(a.hp).toBe(70); a.hp = 90; for (let k = 0; k < KIT.respawnTicks - 2; k++) m.step(); expect(there()).toBe(false);
+    m.step(); expect(a.hp).toBe(100); a.x -= 5; for (let k = 0; k <= KIT.respawnTicks; k++) m.step(); expect(state.kits).toBe(full);
+  });
+  it('stay for whoever needs them: not for full health, the fallen or someone overhead', () => {
+    const { m, state, a } = duel(); const { x, z } = at('sphere'); const full = state.kits; const hold = (o: object) => { Object.assign(a, { x, z, y: 0, ...o }); m.step(); return state.kits; };
+    expect(hold({ hp: 100 })).toBe(full); expect(hold({ hp: 50, y: 2.6, vy: 0 })).toBe(full); expect(hold({ hp: 50 })).not.toBe(full); expect(a.hp).toBe(50 + KITS.sphere.heals);
+    const d = duel(); Object.assign(d.a, { x, z, hp: 0, alive: false }); d.m.step(); expect(d.state.kits).toBe(full);
+  });
+  it('the closest takes it, and every round starts with all of them', () => {
+    const { m, state, a, b } = duel(); const { x, z } = at('medkit'); const full = state.kits; Object.assign(a, { x: x + 0.9, z, hp: 50 }); Object.assign(b, { x: x + 0.1, z, hp: 50 }); m.step(); expect([a.hp, b.hp]).toEqual([50, 90]);
+    b.hp = 0; b.alive = false; while (state.phase !== 'countdown') m.step(); expect(state.kits).toBe(full);
+  });
+});
+
 describe('rounds', () => {
   it('first to five wins the match, then it can be played again', () => {
     const { m, state, b } = duel(); const phases = new Set<string>();
@@ -155,13 +175,15 @@ describe('maps', () => {
     for (const b of map.blocks) expect(map.blocks.some((o) => Math.abs(o.x + b.x) < 1e-6 && Math.abs(o.z + b.z) < 1e-6 && o.h === b.h && o.y === b.y && o.w === b.w)).toBe(true);
     for (const s of map.spawns.flat()) expect(fits(s.x, 0, s.z, BODY.stand, map.blocks)).toBe(true);
     for (const s of map.spawns[0]) expect(nav.path({ ...open, ...s }, map.spawns[1][0]!).length).toBeGreaterThan(0);
+    expect(map.kits.length).toBeGreaterThan(0); expect(map.kits.length).toBeLessThanOrEqual(8);
+    for (const k of map.kits) { expect(fits(k.x, 0, k.z, BODY.stand, map.blocks)).toBe(true); expect(nav.path({ ...open, ...map.spawns[0][0]! }, k).length).toBeGreaterThan(0); expect(map.kits.some((o) => o.kind === k.kind && o.x === -k.x && o.z === -k.z)).toBe(true); }
     // Nobody can be shot at the first instant of a round.
     for (const s of map.spawns[0]) for (const o of map.spawns[1]) { const d = { x: o.x - s.x, z: o.z - s.z }; const n = Math.hypot(d.x, d.z); expect(rayWorld({ x: s.x, y: 1.6, z: s.z }, { x: d.x / n, y: 0, z: d.z / n }, map.blocks, n)).toBeLessThan(n); }
   });
 });
 
 describe('bots', () => {
-  for (const [map, size] of [['astillero', 1], ['cantera', 3], ['astillero', 5]] as const) it(`${size}v${size} on ${map} plays to the end`, () => {
+  for (const [map, size] of [['astillero', 1], ['cantera', 3], ['astillero', 5], ...MAP_IDS.slice(2).map((id) => [id, 3] as const)] as const) it(`${size}v${size} on ${map} plays to the end`, () => {
     const state = new DuelState(); state.size = size; const fx: Fx[] = []; const m = new Match(state, map, 'normal', (e) => fx.push(e)); m.begin();
     let ticks = 0; let slowest = 0; while (state.phase !== 'results' && ticks < 60_000) { const t = performance.now(); m.step(); slowest = Math.max(slowest, performance.now() - t); ticks++; for (const f of state.fighters.values()) expect(Math.abs(f.x) <= m.map.halfX && Math.abs(f.z) <= m.map.halfZ && f.y >= 0).toBe(true); }
     const kills = fx.filter((f) => f.e === 'kill').length;

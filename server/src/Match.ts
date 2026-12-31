@@ -1,11 +1,14 @@
 import {
-  BODY, DT, DuelState, Fighter, IDLE, LAG, MAPS, MATCH, MAX_HP, PINATA, Pinata, WEAPONS, damageAt, decodeInput, direction, equip, eyeOf, eyes, heightOf, loadoutOf, pelletsOf, rayFighter, rayWorld, stepMovement, stepWeapon,
-  type ArenaMap, type BotLevel, type Fx, type Loadout, type MapId, type Phase, type PlayerInput, type Target, type Vec, type Weapon,
+  BODY, DT, DuelState, Fighter, IDLE, KIT, KITS, LAG, MAPS, MATCH, MAX_HP, PINATA, Pinata, WEAPONS, damageAt, decodeInput, direction, equip, eyeOf, eyes, heightOf, loadoutOf, pelletsOf, rayFighter, rayWorld, stepMovement, stepWeapon,
+  avatarOf, type ArenaMap, type AvatarId, type BotLevel, type Fx, type KitSpot, type Loadout, type MapId, type Phase, type PlayerInput, type Target, type Vec, type Weapon,
 } from '@asalto/shared';
 import { Bot } from './Bot.ts';
 import { Nav } from './Nav.ts';
 
-const BOT_NAMES = ['Tlacuache', 'Axolote', 'Cacomixtle', 'Quetzal', 'Ocelote', 'Tejón', 'Zopilote', 'Ajolotín', 'Coyote', 'Jaguarundi', 'Chachalaca', 'Correcaminos'];
+/** Each bot shows its own animal, or the closest relative there is a picture of. */
+const BOTS: Readonly<Record<string, AvatarId>> = {
+  Tlacuache: 'tlacuache', Axolote: 'ajolote', Cacomixtle: 'tejon', Quetzal: 'quetzal', Ocelote: 'jaguar', Tejón: 'tejon', Zopilote: 'zopilote', Ajolotín: 'ajolote', Coyote: 'coyote', Jaguarundi: 'jaguar', Chachalaca: 'quetzal', Correcaminos: 'quetzal',
+};
 const MAX_QUEUE = 12;
 /** Without inputs for this long, the body goes on without its player: nobody hangs in the air by staying silent. */
 const SILENT_TICKS = 8;
@@ -25,10 +28,14 @@ export class Match {
   private flying = new Map<string, Flying>();
   private readonly emit: (fx: Fx) => void;
   private made = 0;
+  /** Tick at which each kit that was taken comes back. */
+  private readonly restock = new Map<number, number>();
 
   constructor(state: DuelState, map: MapId, level: BotLevel, emit: (fx: Fx) => void) { this.state = state; this.level = level; this.emit = emit; this.useMap(map); }
 
-  private useMap(id: MapId): void { this.state.map = id; this.map = MAPS[id]; this.nav = new Nav(this.map); }
+  private useMap(id: MapId): void { this.state.map = id; this.map = MAPS[id]; this.nav = new Nav(this.map); this.stock(); }
+  private stock(): void { this.restock.clear(); this.state.kits = (1 << this.map.kits.length) - 1; }
+  private hasKit(i: number): boolean { return (this.state.kits & (1 << i)) !== 0; }
   get phase(): Phase { return this.state.phase as Phase; }
   private get moving(): boolean { return this.phase === 'active' || this.phase === 'roundEnd'; }
   list(): [string, Fighter][] { return [...this.state.fighters.entries()] as [string, Fighter][]; }
@@ -65,11 +72,11 @@ export class Match {
     const f = this.state.fighters.get(id); const seat = this.seats.get(id);
     if (!f || !seat) return;
     if (this.phase === 'waiting') { this.state.fighters.delete(id); this.seats.delete(id); return; }
-    f.bot = true; f.connected = true; f.host = false; f.name = this.botName(); f.ready = true;
+    f.bot = true; f.connected = true; f.host = false; f.name = this.botName(); f.avatar = avatarOf(BOTS[f.name]); f.character = ''; f.ready = true;
     seat.queue = []; seat.bot = new Bot(this.level); seat.handover = undefined;
   }
-  private botName(): string { const used = new Set(this.list().map(([, f]) => f.name)); return BOT_NAMES.filter((n) => !used.has(n)).sort(() => Math.random() - 0.5)[0] ?? 'Bot'; }
-  fillWithBots(): void { const kits = [['cenzontle', 'colibri'], ['mapache', 'colibri'], ['cenzontle', 'abejorro'], ['tecolote', 'abejorro']]; while (!this.full) { const [primary, secondary] = kits[Math.floor(Math.random() * kits.length)]!; this.add(`bot${++this.made}`, this.botName(), { primary, secondary }, true); } }
+  private botName(): string { const used = new Set(this.list().map(([, f]) => f.name)); return Object.keys(BOTS).filter((n) => !used.has(n)).sort(() => Math.random() - 0.5)[0] ?? 'Bot'; }
+  fillWithBots(): void { const kits = [['cenzontle', 'colibri'], ['mapache', 'colibri'], ['cenzontle', 'abejorro'], ['tecolote', 'abejorro']]; while (!this.full) { const [primary, secondary] = kits[Math.floor(Math.random() * kits.length)]!; const name = this.botName(); this.add(`bot${++this.made}`, name, { primary, secondary }, true).avatar = avatarOf(BOTS[name]); } }
 
   wish(id: string, raw: unknown): void {
     const seat = this.seats.get(id); if (!seat) return;
@@ -111,7 +118,7 @@ export class Match {
   }
   private startRound(): void {
     this.state.round++; this.state.winner = -1;
-    this.state.pinatas.clear(); this.flying.clear();
+    this.state.pinatas.clear(); this.flying.clear(); this.stock();
     for (const [id, f] of this.list()) { const seat = this.seats.get(id)!; if (seat.handover) { seat.bot = null; seat.handover = undefined; } this.dress(id); this.place(id, f); }
     this.enter('countdown', MATCH.countdownTicks);
   }
@@ -121,6 +128,7 @@ export class Match {
     if (this.phase === 'loadout' && this.list().every(([, f]) => f.ready || !f.connected)) s.until = Math.min(s.until, s.tick + 1);
     for (const [id, f] of this.list()) this.advance(id, f);
     this.fly();
+    if (this.phase === 'active') this.heal();
     for (const [id, f] of this.list()) { const { past } = this.seats.get(id)!; past.push({ tick: s.tick, x: f.x, y: f.y, z: f.z, crouch: f.crouch }); if (past.length > LAG.maxRewindTicks + 3) past.shift(); }
     if (this.phase === 'active') this.judge();
     if (!s.until || s.tick < s.until) return;
@@ -140,7 +148,7 @@ export class Match {
     if (seat.bot) {
       if (!this.moving || !f.alive) return;
       const { seq } = f;
-      this.apply(id, f, seat.bot.input(f, this.list().filter(([, o]) => o.team !== f.team && o.alive).map(([, o]) => o), this.map, this.nav, this.state.tick));
+      this.apply(id, f, seat.bot.input(f, this.list().filter(([, o]) => o.team !== f.team && o.alive).map(([, o]) => o), this.map, this.nav, this.state.tick, this.map.kits.filter((_, i) => this.hasKit(i))));
       if (seat.handover) f.seq = seq; // the numbering is already the person's
       return;
     }
@@ -213,6 +221,24 @@ export class Match {
     const helper = [...hurtBy].filter(([k, n]) => k !== by && n >= 25).sort((p, q) => q[1] - p[1])[0]?.[0];
     if (helper) this.state.fighters.get(helper)!.assists++;
     this.emit({ e: 'kill', by, on, w, head, ...(helper ? { assist: helper } : {}) });
+  }
+
+  /** Whoever is hurt and closest takes a kit. With full health it stays there for someone else. */
+  private heal(): void {
+    const s = this.state;
+    for (const [i, at] of this.restock) if (s.tick >= at) { this.restock.delete(i); s.kits |= 1 << i; }
+    this.map.kits.forEach((k: KitSpot, i) => {
+      if (!this.hasKit(i)) return;
+      let who: [string, Fighter] | null = null; let near: number = KIT.reach;
+      for (const [id, f] of this.list()) {
+        const d = Math.hypot(f.x - k.x, f.z - k.z);
+        if (f.alive && f.hp < MAX_HP && f.y < KIT.height && d < near) { near = d; who = [id, f]; }
+      }
+      if (!who) return;
+      const [id, f] = who as [string, Fighter]; const amount = Math.min(KITS[k.kind].heals, MAX_HP - f.hp);
+      f.hp += amount; s.kits &= ~(1 << i); this.restock.set(i, s.tick + KIT.respawnTicks);
+      this.emit({ e: 'heal', by: id, kit: i, amount });
+    });
   }
 
   private toss(id: string, f: Fighter): void {

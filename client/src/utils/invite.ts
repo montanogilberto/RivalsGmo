@@ -1,15 +1,14 @@
 import { GAME_NAME } from '@asalto/shared';
 
-const HASH = /^#sala=([A-Z0-9]{6})$/i;
+/** The games menu may add its own data after the code: '#sala=AB23CD&mg=…'. */
+const HASH = /^#sala=([A-Z0-9]{6})(?:&.*)?$/i;
 /** The code goes after the '#', so it never reaches a server log. Nothing about the player is included. */
 export const inviteLink = (code: string, page: string): string => { const u = new URL(page); u.search = ''; u.hash = `sala=${code}`; return u.href; };
 export const invitedTo = (hash: string): string => HASH.exec(hash)?.[1]?.toUpperCase() ?? '';
-export const inviteMessage = (code: string, link: string): string => `Te reto a una partida de ${GAME_NAME}.\n\nEntra desde una computadora:\n${link}\n\nCódigo de la sala: ${code}`;
+export const inviteMessage = (code: string, link: string): string => `Te reto a una partida de ${GAME_NAME}.\n\nEntra desde tu teléfono o computadora:\n${link}\n\nCódigo de la sala: ${code}`;
 export const whatsappUrl = (message: string): string => `https://wa.me/?text=${encodeURIComponent(message)}`;
 /** '?&body=' is the one form both iOS/macOS and Android understand. */
 export const smsUrl = (message: string): string => `sms:?&body=${encodeURIComponent(message)}`;
-/** The game needs a keyboard and a mouse: a phone would only take up a seat. */
-export const canPlay = (): boolean => window.matchMedia('(any-pointer: fine)').matches;
 
 /** Copy and share work the same way as SmartLoans' "Invitar" page (InviteLogic.ts), without Capacitor. */
 export async function copyText(value: string): Promise<boolean> {

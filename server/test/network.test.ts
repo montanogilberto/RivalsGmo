@@ -10,16 +10,16 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function until(ok: () => boolean, ms = 8000) { const t = Date.now(); while (!ok()) { if (Date.now() - t > ms) throw new Error('timeout'); await sleep(20); } }
 const client = () => new Client(`http://localhost:${PORT}`);
 const quiet = (r: unknown) => { (r as R).onMessage('*', () => undefined); return r as R; };
-const quick = async (name: string, size = 3) => quiet(await client().joinOrCreate('duel', { kind: 'quick', size, name }));
+const quick = async (name: string, size = 3, character?: string) => quiet(await client().joinOrCreate('duel', { kind: 'quick', size, name, character }));
 
 beforeAll(async () => { server = createApp({ joinsPerMinute: 40 }); await server.listen(PORT); });
 afterAll(async () => { await server.gracefullyShutdown(false); });
 
 describe('rooms over the network', () => {
   it('a public game starts at once with bots, and whoever arrives replaces one', async () => {
-    const a = await quick('Ana <b>', 3); await until(() => a.state.phase === 'loadout'); expect(a.state.fighters.size).toBe(6);
-    const b = await quick('Beto', 3); expect(b.roomId).toBe(a.roomId); await until(() => !!b.state.fighters?.get(b.sessionId) && a.state.fighters.has(b.sessionId));
-    expect(a.state.fighters.size).toBe(6); expect([...a.state.fighters.values()].filter((f) => !f.bot).map((f) => [f.name, f.team])).toEqual([['Ana b', 0], ['Beto', 1]]);
+    const a = await quick('Ana <b>', 3, 'trol'); await until(() => a.state.phase === 'loadout'); expect(a.state.fighters.size).toBe(10);
+    const b = await quick('Beto', 4, '<svg>'); expect(b.roomId).toBe(a.roomId); await until(() => !!b.state.fighters?.get(b.sessionId) && a.state.fighters.has(b.sessionId));
+    expect(a.state.fighters.size).toBe(10); expect([...a.state.fighters.values()].filter((f) => !f.bot).map((f) => [f.name, f.team, f.character])).toEqual([['Ana b', 0, 'trol'], ['Beto', 1, 'gael']]);
     a.send('ready'); b.send('ready'); await until(() => b.state.phase === 'active', 9000);
     let seq = 0; const t = setInterval(() => a.send('in', encodeInput({ ...IDLE, seq: ++seq, forward: 0, side: 1, yaw: -Math.PI / 2, pitch: 0, seen: a.state.tick })), 33);
     const z = b.state.fighters.get(a.sessionId)!.z; await sleep(700); clearInterval(t); await sleep(200);
@@ -27,7 +27,11 @@ describe('rooms over the network', () => {
     expect(a.state.fighters.get(a.sessionId)!.z).toBe(b.state.fighters.get(a.sessionId)!.z);
     await b.leave(); await until(() => a.state.fighters.get(b.sessionId)!.bot); await a.leave();
   });
-  it('different sizes never mix', async () => { const [a, b] = [await quick('A', 4), await quick('B', 3)]; expect(a.roomId).not.toBe(b.roomId); await Promise.all([a.leave(), b.leave()]); });
+  it('ten people share one public game whatever size they ask for, and the next one opens another', async () => {
+    const all: R[] = []; for (let i = 0; i < 10; i++) all.push(await quick(`P${i}`, 1 + (i % 5)));
+    expect(new Set(all.map((r) => r.roomId)).size).toBe(1); await until(() => [...all[0]!.state.fighters.values()].every((f) => !f.bot));
+    all.push(await quick('P10')); expect(all[10]!.roomId).not.toBe(all[0]!.roomId); await Promise.all(all.map((r) => r.leave()));
+  });
   it('never plays with bots below five people', async () => {
     const a = quiet(await client().create('duel', { kind: 'bots', size: 1, name: 'A' })); await until(() => a.state.phase === 'loadout'); expect(a.state.fighters.size).toBe(6); await a.leave();
     const h = quiet(await client().create('duel', { kind: 'private', size: 1, name: 'H' })); await until(() => !!h.state.code);
@@ -48,6 +52,15 @@ describe('rooms over the network', () => {
     h.send('start'); await until(() => g.state.phase === 'loadout'); expect(g.state.fighters.size).toBe(6);
     const late = quiet(await client().joinById(h.state.code, { name: 'late' })); await until(() => h.state.fighters.has(late.sessionId)); expect(h.state.fighters.size).toBe(6);
     await Promise.all([h.leave(), g.leave(), q.leave(), late.leave()]);
+  });
+  it('everyone sees the character each one picked; it can change only before the match, and bots keep their masks', async () => {
+    const h = quiet(await client().create('duel', { kind: 'private', size: 3, name: 'H', character: 'robot' })); await until(() => !!h.state.code);
+    const g = quiet(await client().joinById(h.state.code, { name: 'G', character: '../x' })); const seen = (id: string) => h.state.fighters.get(id)?.character;
+    await until(() => !!seen(g.sessionId)); expect(seen(h.sessionId)).toBe('robot'); expect(seen(g.sessionId)).toBe('gael');
+    g.send('character', 'chaman'); await until(() => seen(g.sessionId) === 'chaman');
+    h.send('start'); await until(() => h.state.phase === 'loadout'); g.send('character', 'trol'); await sleep(200); expect(seen(g.sessionId)).toBe('chaman');
+    const bots = [...h.state.fighters.values()].filter((f) => f.bot); expect(bots.length).toBe(4); expect(bots.every((f) => f.character === '')).toBe(true);
+    await Promise.all([h.leave(), g.leave()]);
   });
   it('gets the seat back after a cut', async () => {
     const a = quiet(await client().create('duel', { kind: 'bots', size: 1, name: 'A' })); await until(() => a.state.phase === 'loadout');

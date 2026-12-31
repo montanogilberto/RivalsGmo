@@ -1,24 +1,15 @@
 import {
-  BoxGeometry, BufferAttribute, CanvasTexture, CircleGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, Fog, HemisphereLight, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, PMREMGenerator, Scene, SRGBColorSpace, Vector3,
-  type BufferGeometry, type WebGLRenderer, type WebGLRenderTarget,
+  BoxGeometry, BufferAttribute, CanvasTexture, CircleGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, Fog, HemisphereLight, InstancedMesh, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, PMREMGenerator, Points, Scene, SRGBColorSpace, Vector3,
+  type BufferGeometry, type Material, type WebGLRenderer, type WebGLRenderTarget,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TEAMS, type ArenaMap, type Block, type Finish, type MapId } from '@asalto/shared';
+import { TEAMS, type ArenaMap, type Block, type Finish } from '@asalto/shared';
 import { Materials, loadSurfaces, solidBox } from './materials';
-import type { SkyConfig } from './sky/config';
 import { Sky } from './sky/sky';
+import { LOOKS } from './worlds/looks';
+import { Scenery } from './worlds/scenery';
+import { Air } from './worlds/weather';
 
-interface Mood { sun: { height: number; side: number; color: number; strength: number }; sky: SkyConfig; haze: number; fog: [number, number]; above: number; below: number; fill: number; outside: { finish: Finish; color: number } }
-const MOODS: Readonly<Record<MapId, Mood>> = {
-  astillero: {
-    sun: { height: 38, side: 35, color: 0xfff0d8, strength: 3.6 }, haze: 0xa9c3cf, fog: [30, 150], above: 0xbfdcf0, below: 0x6f6a5e, fill: 1.1, outside: { finish: 'concrete', color: 0x6f7a7c },
-    sky: { air: { rayleigh: [1, 1, 1], mie: 2 }, brightness: 0.42, clouds: { cover: 0.52, color: 0xffffff }, disc: { color: 0xfff4dd, size: 1.4 } },
-  },
-  cantera: {
-    sun: { height: 24, side: -50, color: 0xffc98a, strength: 4 }, haze: 0xe8b98a, fog: [28, 140], above: 0xf3cfae, below: 0x9a6a44, fill: 1.05, outside: { finish: 'sand', color: 0xcb9a62 },
-    sky: { air: { rayleigh: [1, 0.95, 0.9], mie: 4, soot: [0, 0.25, 0.7] }, brightness: 0.4, clouds: { cover: 0.4, color: 0xffe3c4 }, disc: { color: 0xffd7a0, size: 1.8 } },
-  },
-};
 const FLAG_COLORS = ['#e6338b', '#ffb020', '#1fc8a5', '#7b4be0', '#ff5a3c', '#2f8fe8'];
 
 /** Papel picado: sheets of tissue paper with a pattern cut by hand. Drawn once, with a hole where the paper is gone. */
@@ -43,12 +34,12 @@ export class Arena {
   readonly scene = new Scene();
   readonly sun: DirectionalLight;
   readonly environment: WebGLRenderTarget;
-  private readonly sky: Sky; private readonly materials: Materials; private readonly flags: Mesh | null;
+  private readonly sky: Sky; private readonly materials: Materials; private readonly flags: Mesh | null; private readonly scenery: Scenery | null; private readonly air: Air[];
 
-  static async load(map: ArenaMap, size: number): Promise<void> { await loadSurfaces(size, [map.floor.finish, MOODS[map.id].outside.finish, ...map.blocks.map((b) => b.finish)]); }
+  static async load(map: ArenaMap, size: number): Promise<void> { await loadSurfaces(size, [map.floor.finish, LOOKS[map.id].outside?.finish ?? map.floor.finish, ...map.blocks.map((b) => b.finish)]); }
 
   constructor(renderer: WebGLRenderer, map: ArenaMap, o: { textures: number; shadows: number }) {
-    const mood = MOODS[map.id]; const { scene } = this;
+    const mood = LOOKS[map.id]; const { scene } = this;
     this.materials = new Materials(o.textures, renderer.capabilities.getMaxAnisotropy());
     const dir = new Vector3().setFromSphericalCoords(1, MathUtils.degToRad(90 - mood.sun.height), MathUtils.degToRad(mood.sun.side));
     this.sky = new Sky(mood.sky, dir, new Color(mood.sun.color), true); this.sky.mesh.scale.setScalar(600); /* after everything solid, so its clouds are only computed where they can be seen */ this.sky.mesh.renderOrder = 10; scene.add(this.sky.mesh);
@@ -72,8 +63,11 @@ export class Arena {
       const key = finish + color; let p = parts.get(key); if (!p) parts.set(key, p = { finish, color, geometry: [] }); p.geometry.push(solidBox(finish, w, h, d, x, y, z));
     };
     const glow: BufferGeometry[][] = [[], []];
-    for (const b of map.blocks) { put(b.finish, b.color, b.w, b.h, b.d, b.x, b.y, b.z); this.dress(b, put, glow); }
-    this.surroundings(map, put);
+    for (const b of map.blocks) { if (b.hidden) continue; put(b.finish, b.color, b.w, b.h, b.d, b.x, b.y, b.z); this.dress(b, put, glow); }
+    const own = map.id === 'astillero' || map.id === 'cantera'; if (own) this.surroundings(map, put);
+    // The scenery is outside: it throws no shadow, so the map of shadows keeps its detail for the arena.
+    this.scenery = own ? null : new Scenery(map, mood, dir, o.textures > 256 ? 1 : 0); if (this.scenery) scene.add(this.scenery.group);
+    this.air = (mood.weather ?? []).map((w) => new Air(w, o.shadows === 0)); for (const a of this.air) scene.add(a.points);
     for (const p of parts.values()) {
       const mesh = new Mesh(mergeGeometries(p.geometry), this.materials.get(p.finish, p.color)); mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh); p.geometry.forEach((g) => g.dispose());
     }
@@ -83,9 +77,9 @@ export class Arena {
       const g = new PlaneGeometry(w, d); g.rotateX(-Math.PI / 2); g.translate(0, y, 0); const uv = g.getAttribute('uv'); const p = g.getAttribute('position'); for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) / 4.5, p.getZ(i) / 4.5);
       g.setAttribute('color', new BufferAttribute(new Float32Array(uv.count * 3).fill(1), 3)); const m = new Mesh(g, this.materials.get(finish, color)); m.receiveShadow = true; scene.add(m);
     };
-    floor(map.floor.finish, map.floor.color, map.halfX * 2, map.halfZ * 2, 0); floor(mood.outside.finish, mood.outside.color, 500, 500, -0.06);
+    floor(map.floor.finish, map.floor.color, map.halfX * 2, map.halfZ * 2, 0); if (mood.outside) floor(mood.outside.finish, mood.outside.color, 500, 500, -0.06);
     this.markings(map);
-    this.flags = this.hang(map);
+    this.flags = mood.flags ? this.hang(map) : null;
   }
 
   /** Small relief that makes a block look like what it is. Never sticks out enough to mislead about its size. */
@@ -148,9 +142,9 @@ export class Arena {
     const mesh = new Mesh(mergeGeometries(list), material); mesh.castShadow = false; mesh.frustumCulled = false; this.scene.add(mesh); return mesh;
   }
   private readonly time = { value: 0 };
-  update(t: number, at: Vector3): void { this.time.value = t; this.sky.update(t); this.sky.mesh.position.copy(at); }
+  update(t: number, at: Vector3): void { this.time.value = t; this.sky.update(t); this.sky.mesh.position.copy(at); this.scenery?.update(t); for (const a of this.air) a.update(t, at); }
   dispose(): void {
     this.sky.dispose(); this.environment.dispose(); this.materials.dispose(); this.sun.dispose(); (this.flags?.material as MeshStandardMaterial | undefined)?.map?.dispose();
-    this.scene.traverse((o) => { if (o instanceof Mesh) { o.geometry.dispose(); (o.material as MeshStandardMaterial).dispose(); } });
+    this.scene.traverse((o) => { if (o instanceof Mesh || o instanceof Points) { (o.geometry as BufferGeometry).dispose(); (o.material as Material).dispose(); } if (o instanceof InstancedMesh) o.dispose(); });
   }
 }

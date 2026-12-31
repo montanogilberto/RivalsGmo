@@ -1,11 +1,12 @@
 import { schema, t, type SchemaType } from '@colyseus/schema';
+import { AVATAR_IDS } from './avatars.ts';
 import { MAX_HP } from './config.ts';
 
 /** The match as a state machine. Only the server moves it. */
 export type Phase = 'waiting' | 'loadout' | 'countdown' | 'active' | 'roundEnd' | 'results';
 
 export const Fighter = schema({
-  name: t.string(), team: t.uint8(), bot: t.boolean().default(false), host: t.boolean().default(false), connected: t.boolean().default(true), ready: t.boolean().default(false),
+  name: t.string(), avatar: t.string().default(AVATAR_IDS[0]!), /** Empty = the animal mask of the bots. */ character: t.string().default(''), team: t.uint8(), bot: t.boolean().default(false), host: t.boolean().default(false), connected: t.boolean().default(true), ready: t.boolean().default(false),
   hp: t.uint8().default(MAX_HP), alive: t.boolean().default(true),
   kills: t.uint16().default(0), deaths: t.uint16().default(0), assists: t.uint16().default(0), damage: t.uint32().default(0),
   /** Last input the server has applied: everything after it is still a prediction. */
@@ -31,6 +32,8 @@ export const DuelState = schema({
   /** Team that won the last round or, in the results, the match; -1 = a draw. */
   winner: t.int8().default(-1),
   fighters: t.map(Fighter), pinatas: t.map(Pinata),
+  /** Bit i = kit i of the map is there to be taken. */
+  kits: t.uint8().default(0),
 }, 'DuelState');
 export type DuelState = SchemaType<typeof DuelState>;
 
@@ -40,7 +43,8 @@ export type Fx =
   | { e: 'hit'; by: string; on: string; amount: number; head: boolean; from: [number, number, number] }
   | { e: 'kill'; by: string; on: string; w: string; head: boolean; assist?: string }
   | { e: 'boom'; at: [number, number, number] }
+  | { e: 'heal'; by: string; /** Which kit of the map. */ kit: number; amount: number }
   | { e: 'reload' | 'throw'; by: string };
 
 export type JoinKind = 'quick' | 'private' | 'bots';
-export interface JoinOptions { kind: JoinKind; name: string; size: number; level?: string; map?: string; primary?: string; secondary?: string }
+export interface JoinOptions { kind: JoinKind; name: string; character?: string; size: number; level?: string; map?: string; primary?: string; secondary?: string }

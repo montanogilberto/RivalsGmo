@@ -1,6 +1,7 @@
-import { CanvasTexture, CapsuleGeometry, Color, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, MathUtils, Mesh, MeshStandardMaterial, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, TorusGeometry, Vector3, type BufferGeometry, type Object3D } from 'three';
+import { CanvasTexture, Quaternion, CapsuleGeometry, Color, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, MathUtils, Mesh, MeshStandardMaterial, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, TorusGeometry, Vector3, type BufferGeometry, type Object3D } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BODY, TEAMS, type WeaponId } from '@asalto/shared';
+import { BODY, TEAMS, type CharacterId, type WeaponId } from '@asalto/shared';
+import { CharacterRig } from './characters';
 import type { Pose } from './interpolation';
 import { buildGun, type Gun } from './guns';
 
@@ -29,7 +30,7 @@ export class FighterModel {
   private readonly arms: [Limb, Limb]; private readonly legs: [Limb, Limb]; private readonly feet: [Mesh, Mesh];
   private gun: Gun; private weapon: WeaponId; private readonly team: number; private readonly materials: MeshStandardMaterial[] = [];
   private cycle = 0; private low = 0; private fall = 0; private kick = 0; private flash = 0; private last: { x: number; z: number } | null = null; private readonly speed = { x: 0, z: 0 };
-  private tag: Sprite | null = null;
+  private tag: Sprite | null = null; private rig: CharacterRig | null = null; private readonly lean = new Quaternion();
 
   constructor(id: string, team: number, weapon: WeaponId, name: string | null) {
     this.team = TEAMS[team]!.color; const seed = hash(id); const paint = (i: number) => PAINT[(seed + i * 5) % PAINT.length]!;
@@ -61,6 +62,12 @@ export class FighterModel {
     this.weapon = weapon; this.gun = buildGun(weapon, this.team); this.hands.add(this.gun.root);
     if (name !== null) { this.tag = nameTag(name, TEAMS[team]!.css); this.root.add(this.tag); }
   }
+  /** Changes the mask and its body for a character already downloaded. The pose, the gun and where it can be hit stay the same. */
+  wear(id: CharacterId): void {
+    if (this.rig) return; this.rig = new CharacterRig(id, this.team);
+    for (const o of [...this.torso.children, ...this.body.children]) if (o !== this.hands && o !== this.torso) { o.removeFromParent(); disposeGeometry(o); }
+    this.materials.forEach((m) => m.dispose()); this.materials.splice(0, this.materials.length, ...this.rig.materials); this.body.add(this.rig.root);
+  }
   hold(id: WeaponId): void { if (id === this.weapon) return; this.hands.remove(this.gun.root); disposeGeometry(this.gun.root); this.weapon = id; this.gun = buildGun(id, this.team); this.hands.add(this.gun.root); }
   hit(): void { this.flash = 1; }
   shot(): void { this.kick = 1; }
@@ -80,17 +87,23 @@ export class FighterModel {
     const melee = this.weapon === 'obsidiana'; const small = this.weapon === 'colibri' || this.weapon === 'pinata' || melee;
     this.hands.position.set(small ? 0.06 : 0.1, 0.42 + p.pitch * 0.12, small ? -0.42 : -0.24); this.hands.rotation.set(p.pitch * 0.95 + lean + this.kick * (melee ? -1.1 : 0.1) - (reloading ? 0.45 : 0), reloading ? 0.35 : 0, 0); this.hands.position.z += this.kick * (melee ? -0.15 : 0.05);
     this.hands.updateMatrix(); const [r, l] = this.arms; const grip = new Vector3(0, -0.05, 0.02).applyMatrix4(this.hands.matrix); const other = reloading ? new Vector3(-0.05, -0.12, -0.05) : new Vector3(...this.gun.support); other.applyMatrix4(this.hands.matrix); if (melee) other.set(-0.3, 0.12, -0.12);
-    r.set(new Vector3(0.24, 0.46, 0), grip, new Vector3(0.6, -1, 0.3)); l.set(new Vector3(-0.24, 0.46, 0), other, new Vector3(-0.6, -1, 0.2));
+    const feet: Vector3[] = [];
+    if (!this.rig) { r.set(new Vector3(0.24, 0.46, 0), grip, new Vector3(0.6, -1, 0.3)); l.set(new Vector3(-0.24, 0.46, 0), other, new Vector3(-0.6, -1, 0.2)); }
     const dx = speed > 0.1 ? mx / speed : 0; const dz = speed > 0.1 ? mz / speed : 0; const stride = Math.min(0.42, 0.14 + speed * 0.04) * move;
     this.legs.forEach((leg, i) => {
       const s = i ? 1 : -1; const at = this.cycle + (i ? Math.PI : 0); const swing = Math.cos(at) * stride; const lift = Math.max(0, -Math.sin(at)) * 0.2 * move + 0.05; const foot = new Vector3(s * 0.12 + dx * swing, lift, dz * swing + this.low * (1 - move) * (i ? 0.22 : -0.24));
       if (!p.grounded) foot.set(s * 0.13, 0.22 + (i ? 0.14 : 0), i ? 0.12 : -0.16); if (p.slide) foot.set(s * 0.13, 0.1, i ? -0.72 : -0.45);
+      feet.push(foot); if (this.rig) return;
       leg.set(new Vector3(s * 0.1, hips, 0.03 * this.low), foot, new Vector3(s * 0.12, 0.1, -1)); this.feet[i]!.position.copy(foot).add(v1.set(0, 0.01, -0.05));
     });
+    if (this.rig) {
+      torso.updateMatrix(); this.lean.setFromEuler(torso.rotation);
+      this.rig.pose({ headY: MathUtils.lerp(BODY.stand, BODY.crouch, this.low) - BODY.headRadius, lean: this.lean, nod: MathUtils.clamp(p.pitch, -0.7, 0.7), grip: grip.applyMatrix4(torso.matrix), support: other.applyMatrix4(torso.matrix), feet: [feet[0]!, feet[1]!], flat: p.grounded && !p.slide });
+    }
     // Falls backwards and sinks a little, out of the way of those still playing.
     body.rotation.x = this.fall * 1.5; body.position.y = this.fall * 0.14; if (this.tag) { this.tag.visible = alive; this.tag.position.y = MathUtils.lerp(2.2, 1.6, this.low); }
   }
-  dispose(): void { disposeGeometry(this.root); this.materials.forEach((m) => m.dispose()); if (this.tag) { this.tag.material.map?.dispose(); this.tag.material.dispose(); } }
+  dispose(): void { if (this.rig) { this.rig.root.removeFromParent(); this.rig.dispose(); } /* its geometry is shared by everyone who wears it */ disposeGeometry(this.root); this.materials.forEach((m) => m.dispose()); if (this.tag) { this.tag.material.map?.dispose(); this.tag.material.dispose(); } }
 }
 /** Joins the pieces that never move apart, one mesh per material: a fighter goes from some sixty draw calls to twenty. */
 function fuse(group: Group): void {

@@ -2,14 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { session } from '../net/Session';
 import type { Engine } from '../game/Engine';
 import { useStore } from '../utils/store';
-import { canPlay, invitedTo } from '../utils/invite';
+import { invitedTo } from '../utils/invite';
 import { settings } from '../utils/settings';
 import { Loader } from './bits';
+import { FullscreenKeeper } from './FullscreenButton';
 import { Hud } from './Hud';
 import { Menu } from './Menu';
 import { Lobby, LoadoutScreen, Results } from './Screens';
 
-export function App() {
+export function App() { return <><FullscreenKeeper /><Pages /></>; }
+
+function Pages() {
   const status = useStore(session.status); const view = useStore(session.view);
   const [invited, setInvited] = useState(false);
   useEffect(() => {
@@ -17,9 +20,8 @@ export function App() {
     const accept = async () => {
       const code = invitedTo(window.location.hash); if (!code || session.status.get() !== 'off') return;
       history.replaceState(null, '', window.location.pathname);
-      if (!canPlay()) { session.error.set(`Te invitaron a la sala ${code}, pero se juega con teclado y mouse. Abre el enlace en una computadora.`); return; }
-      const { name, loadout } = settings.get(); setInvited(true);
-      await session.join({ kind: 'private', size: 1, level: 'normal', name: name.trim() || 'Jugador', ...loadout }, code); setInvited(false);
+      const { name, character, loadout } = settings.get(); setInvited(true);
+      await session.join({ kind: 'private', size: 1, level: 'normal', name: name.trim() || 'Jugador', character, ...loadout }, code); setInvited(false);
     };
     const onHash = () => void accept();
     void session.restore().then(accept); window.addEventListener('hashchange', onHash);

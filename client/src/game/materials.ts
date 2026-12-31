@@ -5,6 +5,9 @@ import { paintPixels, type Painted, type SurfaceKind } from './textures';
 const KIND: Record<Finish, { kind: SurfaceKind; metres: number; relief: number; metal: number }> = {
   concrete: { kind: 'concrete', metres: 4, relief: 0.8, metal: 0 }, metal: { kind: 'metal', metres: 2.6, relief: 0.7, metal: 0.35 }, wood: { kind: 'wood', metres: 1.6, relief: 0.9, metal: 0 },
   stone: { kind: 'stone', metres: 3, relief: 0.9, metal: 0 }, sand: { kind: 'sand', metres: 5, relief: 0.5, metal: 0 }, plaster: { kind: 'dirt', metres: 5, relief: 0.25, metal: 0 },
+  dirt: { kind: 'dirt', metres: 3.7, relief: 0.8, metal: 0 }, grass: { kind: 'grass', metres: 2.8, relief: 0.8, metal: 0 }, bark: { kind: 'bark', metres: 1.8, relief: 1, metal: 0 }, snow: { kind: 'snow', metres: 5.5, relief: 0.6, metal: 0 },
+  ice: { kind: 'ice', metres: 3.3, relief: 0.8, metal: 0 }, asphalt: { kind: 'asphalt', metres: 5.9, relief: 0.7, metal: 0 }, coral: { kind: 'coral', metres: 1, relief: 1, metal: 0 }, flesh: { kind: 'flesh', metres: 2.6, relief: 1, metal: 0 },
+  lava: { kind: 'lava', metres: 5, relief: 0.9, metal: 0 }, glow: { kind: 'ice', metres: 1.6, relief: 0.6, metal: 0 },
 };
 const painted = new Map<string, Uint8Array>();
 /** Average of the brightness map; the colours of the materials make up for it. */
@@ -22,7 +25,7 @@ export async function loadSurfaces(size: number, finishes: readonly Finish[]): P
 }
 
 export class Materials {
-  private readonly textures = new Map<SurfaceKind, { map: Texture; normal: Texture; rough: Texture }>();
+  private readonly textures = new Map<SurfaceKind, { map: Texture; normal: Texture; rough: Texture; cracks?: Texture }>();
   private readonly made = new Map<string, MeshStandardMaterial>();
   private readonly size: number; private readonly anisotropy: number;
   constructor(size: number, anisotropy: number) { this.size = size; this.anisotropy = anisotropy; }
@@ -39,15 +42,19 @@ export class Materials {
       rough.set([255, src[i + 2]!, 255, 255], i);
     }
     const make = (data: Uint8Array<ArrayBuffer>) => { const x = new DataTexture(data, n, n, RGBAFormat); x.wrapS = x.wrapT = RepeatWrapping; x.magFilter = LinearFilter; x.minFilter = LinearMipmapLinearFilter; x.generateMipmaps = true; x.anisotropy = this.anisotropy; x.needsUpdate = true; return x; };
-    t = { map: make(map), normal: make(normal), rough: make(rough) }; this.textures.set(kind, t); return t;
+    t = { map: make(map), normal: make(normal), rough: make(rough) };
+    // Molten rock is the darkest tone of its texture, and what shines.
+    if (kind === 'lava') { const hot = new Uint8Array(n * n * 4); for (let i = 0; i < n * n * 4; i += 4) { const v = Math.min(255, Math.max(0, (0.3 - src[i + 3]! / 255) * 5 * 255)); hot.set([v, v, v, 255], i); } t.cracks = make(hot); } this.textures.set(kind, t); return t;
   }
   get(finish: Finish, color: number): MeshStandardMaterial {
     const key = finish + color; let m = this.made.get(key); if (m) return m;
     const k = KIND[finish]; const t = this.set(k.kind);
     m = new MeshStandardMaterial({ color, map: t.map, normalMap: t.normal, roughnessMap: t.rough, metalness: k.metal, vertexColors: true });
-    m.color.multiplyScalar(1 / MEAN); m.normalScale.setScalar(k.relief); this.made.set(key, m); return m;
+    m.color.multiplyScalar(1 / MEAN);
+    if (t.cracks) { m.emissive.set(0xff5a12); m.emissiveMap = t.cracks; m.emissiveIntensity = 2.2; } else if (finish === 'glow') { m.emissive.set(color); m.emissiveIntensity = 0.8; m.emissiveMap = t.map; }
+    m.normalScale.setScalar(k.relief); this.made.set(key, m); return m;
   }
-  dispose(): void { for (const m of this.made.values()) m.dispose(); for (const t of this.textures.values()) { t.map.dispose(); t.normal.dispose(); t.rough.dispose(); } }
+  dispose(): void { for (const m of this.made.values()) m.dispose(); for (const t of this.textures.values()) { t.map.dispose(); t.normal.dispose(); t.rough.dispose(); t.cracks?.dispose(); } }
 }
 
 /** A box whose texture keeps its size in metres, darker towards its foot, where less sky reaches it. */

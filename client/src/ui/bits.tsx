@@ -1,6 +1,7 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
-import { PRIMARIES, SECONDARIES, WEAPONS, type Loadout, type WeaponId } from '@asalto/shared';
+import { KITS, PRIMARIES, SECONDARIES, WEAPONS, type Loadout, type WeaponId } from '@asalto/shared';
 import { change, settings, type Quality } from '../utils/settings';
+import { isTouch } from '../utils/device';
 import { useStore } from '../utils/store';
 
 export const Spinner = () => <span className="spinner" aria-hidden="true" />;
@@ -31,7 +32,7 @@ export function LoadoutPicker({ onChange, disabled }: { onChange?: (l: Loadout) 
     <button type="button" key={id} disabled={disabled} className={`card ${loadout[key] === id ? 'on' : ''}`} aria-pressed={loadout[key] === id} onClick={() => pick({ [key]: id })}>
       <WeaponIcon id={id} /><b>{WEAPONS[id].name}</b><small>{WEAPONS[id].blurb}</small><dl>{BARS.map(([n, f]) => <div key={n}><dt>{n}</dt><dd><i style={{ width: `${f(id) * 100}%` }} /></dd></div>)}</dl>
     </button>))}</div></div>;
-  return <div className="picker">{row('Principal', PRIMARIES, 'primary')}{row('Secundaria', SECONDARIES, 'secondary')}<p className="also">Siempre llevas <b>Obsidiana</b> (cuerpo a cuerpo) y una <b>Piñata</b> (granada) por asalto.</p></div>;
+  return <div className="picker">{row('Principal', PRIMARIES, 'primary')}{row('Secundaria', SECONDARIES, 'secondary')}<p className="also">Siempre llevas <b>Obsidiana</b> (cuerpo a cuerpo) y una <b>Piñata</b> (granada) por asalto. Si te hieren, pasa sobre un <b>{KITS.medkit.name.toLowerCase()}</b> (+{KITS.medkit.heals}) o una <b>{KITS.sphere.name.toLowerCase()}</b> (+{KITS.sphere.heals}) para recuperar vida.</p></div>;
 }
 
 export function SettingsForm() {
@@ -39,5 +40,6 @@ export function SettingsForm() {
   return <div className="settings">{range('Sensibilidad', 'sensitivity', 0.1, 4, 0.05, (v) => v.toFixed(2))}{range('Campo de visión', 'fov', 60, 105, 1, (v) => `${v}°`)}{range('Volumen', 'volume', 0, 1, 0.05, (v) => `${Math.round(v * 100)} %`)}
     <Choice<Quality> label="Calidad gráfica" value={s.quality} options={[{ id: 'baja', text: 'Baja' }, { id: 'media', text: 'Media' }, { id: 'alta', text: 'Alta' }]} onChange={(quality) => change({ quality })} /></div>;
 }
-export const CONTROLS: readonly [string, string][] = [['W A S D', 'Moverte'], ['Mouse', 'Apuntar'], ['Clic', 'Disparar'], ['Clic derecho', 'Mira'], ['Shift', 'Correr'], ['Espacio', 'Saltar'], ['C', 'Agacharte; corriendo, barrerte'], ['R', 'Recargar'], ['1 2 3 / rueda', 'Cambiar de arma'], ['Q', 'Obsidiana'], ['G / 4', 'Piñata'], ['Tab', 'Marcador']];
-export const Controls = () => <dl className="controls">{CONTROLS.map(([k, v]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{v}</dd></div>)}</dl>;
+export const CONTROLS: readonly [string, string][] = [['W A S D', 'Moverte'], ['Mouse', 'Apuntar'], ['Clic', 'Disparar'], ['Clic derecho', 'Mira'], ['Shift', 'Correr'], ['Espacio', 'Saltar'], ['C', 'Agacharte; corriendo, barrerte'], ['R', 'Recargar'], ['1 2 3 / rueda', 'Cambiar de arma'], ['Q', 'Obsidiana'], ['G / 4', 'Piñata'], ['Tab', 'Marcador'], ['F', 'Pantalla completa']];
+export const TOUCH_CONTROLS: readonly [string, string][] = [['Palanca', 'Moverte; hasta el borde y más allá, correr'], ['Arrastrar', 'Apuntar, también desde Disparar'], ['Mira', 'Un toque la abre, otro la cierra'], ['Agachar', 'Un toque te agacha, otro te levanta; corriendo, barrerte'], ['Piñata', 'La toma; Disparar la lanza'], ['Armas', 'Toca una para cambiar']];
+export const Controls = () => <dl className="controls">{(isTouch() ? TOUCH_CONTROLS : CONTROLS).map(([k, v]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{v}</dd></div>)}</dl>;

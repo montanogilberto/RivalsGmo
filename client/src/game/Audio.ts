@@ -31,6 +31,7 @@ class Audio {
   hit(head: boolean): void { this.bar(head ? 1480 : 990, 0.28); if (head) this.bar(2220, 0.16, 0.03); }
   kill(): void { [659, 880, 1319].forEach((f, i) => this.bar(f, 0.3, i * 0.06)); }
   hurt(): void { this.play(this.noise, 0.5, 0.25, undefined, 420, 0.18); }
+  heal(at?: Place): void { const vol = 0.3 / (1 + ((at?.distance ?? 0) / 9) ** 1.3); [523, 784, 1047].forEach((f, i) => this.bar(f, vol, i * 0.07)); }
   empty(): void { this.bar(1900, 0.1); }
   tick(last: boolean): void { this.bar(last ? 1047 : 523, 0.35); }
   round(won: boolean | null): void { (won === null ? [523, 523] : won ? [523, 659, 784, 1047] : [523, 466, 392, 311]).forEach((f, i) => this.bar(f, 0.35, i * 0.11)); }

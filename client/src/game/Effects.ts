@@ -28,7 +28,7 @@ class Cloud {
   }
 }
 const FIESTA = [0xe6338b, 0xffb020, 0x1fc8a5, 0x7b4be0, 0xff5a3c, 0x2f8fe8].map((c) => new Color(c));
-const HOT = new Color(1, 0.65, 0.25); const DUST = new Color(0.62, 0.58, 0.52); const SMOKE = new Color(0.32, 0.3, 0.32);
+const HOT = new Color(1, 0.65, 0.25); const DUST = new Color(0.62, 0.58, 0.52); const MINT = new Color(0.24, 1, 0.55); const SMOKE = new Color(0.32, 0.3, 0.32);
 const TRACERS = 48; const MARKS = 160;
 
 export class Effects {
@@ -57,6 +57,8 @@ export class Effects {
   }
   /** Fighters are carved from wood and paper: when hit they lose confetti, not blood. */
   confetti(at: Vector3, count: number, force = 3): void { for (let i = 0; i < count; i++) this.paper.add(at, this.away(force * (0.4 + Math.random())).add(new Vector3(0, force * 0.5, 0)), FIESTA[Math.floor(Math.random() * FIESTA.length)]!, { life: 0.7 + Math.random() * 0.9, size: 0.05 + Math.random() * 0.04, gravity: 6, drag: 2.2, spin: 8 }); }
+  /** Sparks that rise from a kit when it is taken. */
+  heal(at: Vector3): void { for (let i = 0; i < 22; i++) this.glow.add(at, this.away(1.4).add(new Vector3(0, 1.6, 0)), MINT, { life: 0.5 + Math.random() * 0.4, size: 0.07, drag: 2 }); }
   boom(at: Vector3): void {
     this.lamp.position.copy(at); this.lamp.intensity = 45; for (let i = 0; i < 46; i++) this.glow.add(at, this.away(5 + Math.random() * 9), HOT, { life: 0.25 + Math.random() * 0.35, size: 0.12, gravity: 9, drag: 1.5 }); for (let i = 0; i < 5; i++) this.glow.add(at, this.away(1.5), HOT, { life: 0.18, size: 0.9, grow: 5 });
     for (let i = 0; i < 18; i++) this.smoke.add(at, this.away(3.5), SMOKE, { life: 1.1 + Math.random() * 0.7, size: 0.7, grow: 1.6, drag: 2.6 }); this.confetti(at, 110, 8);

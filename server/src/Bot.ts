@@ -1,4 +1,4 @@
-import { IDLE, MOVE, TICK_RATE, eyeOf, eyes, rayWorld, ticks, weaponIn, wrapAngle, type ArenaMap, type BotLevel, type Fighter, type PlayerInput } from '@asalto/shared';
+import { IDLE, MOVE, TICK_RATE, eyeOf, eyes, rayWorld, ticks, weaponIn, wrapAngle, type ArenaMap, type BotLevel, type Fighter, type KitSpot, type PlayerInput } from '@asalto/shared';
 import type { Nav } from './Nav.ts';
 
 /** What separates an easy bot from a hard one. None of them sees through walls or shoots faster than its weapon. */
@@ -7,6 +7,9 @@ const SKILL: Readonly<Record<BotLevel, { react: number; turn: number; error: num
   normal: { react: ticks(0.42), turn: 5.5, error: 0.045, headshots: 0.15, throws: 0.003 },
   dificil: { react: ticks(0.24), turn: 9, error: 0.022, headshots: 0.35, throws: 0.006 },
 };
+
+/** With this much health or less, a bot that sees nobody goes for a kit. */
+const HURT = 55;
 
 /** Plays by producing the same inputs a person would send. */
 export class Bot {
@@ -17,7 +20,7 @@ export class Bot {
   constructor(level: BotLevel) { this.skill = SKILL[level]; }
   reset(): void { this.path = []; this.think = Math.floor(Math.random() * 15); this.seenFor = 0; }
 
-  input(me: Fighter, foes: readonly Fighter[], map: ArenaMap, nav: Nav, tick: number): PlayerInput {
+  input(me: Fighter, foes: readonly Fighter[], map: ArenaMap, nav: Nav, tick: number, kits: readonly KitSpot[] = []): PlayerInput {
     const out: PlayerInput = { ...IDLE, seq: me.seq + 1, yaw: me.yaw, pitch: me.pitch, seen: tick };
     const eye = eyes(me);
     let target: Fighter | null = null; let near = Infinity; let closest: Fighter | null = null; let any = Infinity;
@@ -64,7 +67,9 @@ export class Bot {
       if (next && Math.hypot(next.x - me.x, next.z - me.z) < 0.5) this.path.shift();
       if (--this.think <= 0 || this.path.length === 0) {
         this.think = ticks(1.2 + Math.random());
-        const goal = closest && Math.random() < 0.8 ? { x: closest.x + (Math.random() - 0.5) * 8, z: closest.z + (Math.random() - 0.5) * 8 } : nav.randomSpot();
+        const far = (k: KitSpot) => Math.hypot(k.x - me.x, k.z - me.z);
+        const kit = me.hp <= HURT ? [...kits].sort((a, b) => far(a) - far(b))[0] : undefined;
+        const goal = kit ?? (closest && Math.random() < 0.8 ? { x: closest.x + (Math.random() - 0.5) * 8, z: closest.z + (Math.random() - 0.5) * 8 } : nav.randomSpot());
         this.path = nav.path(me, goal);
       }
       const to = this.path[0];
